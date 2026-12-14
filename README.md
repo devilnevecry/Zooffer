@@ -1,14 +1,10 @@
 ﻿<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/logo.svg">
-    <img src="docs/assets/logo.svg" width="320" alt="Zooffer">
-  </picture>
+  <img src="docs/assets/logo.svg" width="320" alt="Zooffer">
 </p>
 
 # Zooffer
 
-![Zooffer — забота в каждой встрече](docs/assets/banner.svg)
+Логотипы: [светлая версия](docs/assets/logo.svg) · [тёмная версия](docs/assets/logo-dark.svg) · [иконка](docs/assets/logo-icon.svg)
 
 [![CI](https://github.com/devilnevecry/Zooffer/actions/workflows/ci.yml/badge.svg)](https://github.com/devilnevecry/Zooffer/actions/workflows/ci.yml)
 [![version](https://img.shields.io/github/v/tag/devilnevecry/Zooffer?label=version&sort=semver)](https://github.com/devilnevecry/Zooffer/tags)
@@ -31,11 +27,11 @@ Zooffer — русскоязычная платформа для поиска ж
 
 ```mermaid
 sequenceDiagram
-    participant A as Пользователь A (web/bot/Mini App)
+    participant A as Пользователь A
     participant API as FastAPI
     participant DB as PostgreSQL + Redis
     A->>API: свайп вправо по объявлению B
-    API->>DB: проверить дневную квоту (общая для web, бота и Mini App)
+    API->>DB: проверить дневную квоту — общую для сайта, бота и Mini App
     API->>DB: записать лайк; проверить встречный лайк B
     alt Взаимный лайк есть
         API->>DB: создать матч в той же транзакции
