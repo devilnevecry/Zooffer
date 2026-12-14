@@ -52,6 +52,9 @@ Thumbs.db
 # Local run logs
 .run/
 
+# Local agent-tooling working state
+.kilo/plans/
+
 # Tooling artefacts
 playwright-report/
 test-results/
