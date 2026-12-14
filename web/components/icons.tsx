@@ -221,7 +221,10 @@ export function DiscoveryIcon(props: IconProps) {
   return (
     <svg {...base} {...props}>
       <path d="M2.5 10H4M2 14h2.5M10 13.5h5M13 11.5l2 2-2 2" />
-      <path transform="rotate(8 13 13)" d="M8 6h7l4.5-2.5V19a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z" />
+      <path
+        transform="rotate(8 13 13)"
+        d="M8 6h7l4.5-2.5V19a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"
+      />
     </svg>
   );
 }
