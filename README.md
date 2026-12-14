@@ -1,6 +1,14 @@
-﻿![Zooffer — забота в каждой встрече](docs/assets/banner.svg)
+﻿<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/logo.svg">
+    <img src="docs/assets/logo.svg" width="320" alt="Zooffer">
+  </picture>
+</p>
 
 # Zooffer
+
+![Zooffer — забота в каждой встрече](docs/assets/banner.svg)
 
 [![CI](https://github.com/devilnevecry/Zooffer/actions/workflows/ci.yml/badge.svg)](https://github.com/devilnevecry/Zooffer/actions/workflows/ci.yml)
 [![version](https://img.shields.io/github/v/tag/devilnevecry/Zooffer?label=version&sort=semver)](https://github.com/devilnevecry/Zooffer/tags)
@@ -18,6 +26,24 @@ Zooffer — русскоязычная платформа для поиска ж
 - Пять целей объявлений, полнотекстовый поиск, фильтры, ключовая пагинация
 - Лента со свайпами и общая дневная квота для сайта, бота и Mini App
 - Совпадение создаётся только при взаимном лайке внутри одной транзакции
+
+Поток взаимного мэтча (одна транзакция, без частичных состояний):
+
+```mermaid
+sequenceDiagram
+    participant A as Пользователь A (web/bot/Mini App)
+    participant API as FastAPI
+    participant DB as PostgreSQL + Redis
+    A->>API: свайп вправо по объявлению B
+    API->>DB: проверить дневную квоту (общая для web, бота и Mini App)
+    API->>DB: записать лайк; проверить встречный лайк B
+    alt Взаимный лайк есть
+        API->>DB: создать матч в той же транзакции
+        API-->>A: матч + доступ к диалогу по явному запросу
+    else Взаимного лайка нет
+        API-->>A: лайк учтён, матч не создан
+    end
+```
 
 ### Объявления и профили животных
 - Мастер создания объявления с возможностью продолжения
@@ -121,12 +147,14 @@ legacy/    справочные материалы только для чтен�
    .venv\Scripts\python -m alembic -c backend\alembic.ini upgrade head
    ```
 
-4. Заполните демо-данные (по желанию):
+4. Заполните демо-данные (по желанию). Пароль демо-аккаунтов задаётся только
+   локально, через переменную окружения, и не хранится в репозитории:
    ```powershell
    $env:PYTHONPATH='backend'
+   $env:ZOOFFER_DEMO_PASSWORD = '<your-local-dev-password>'
    .venv\Scripts\python scripts\seed_dev.py
    ```
-   Пароль демо: `ZoofferDemo2026!`. Аккаунты: `anna@example.com`, `mikhail@example.com` и другие.
+   Аккаунты: `anna@example.com`, `mikhail@example.com` и другие.
 
 5. Запустите API:
    ```powershell
@@ -148,6 +176,22 @@ legacy/    справочные материалы только для чтен�
    $env:BOT_MODE='polling'
    .venv\Scripts\python -m zooffer_bot
    ```
+
+## Запуск в проде (кратко)
+
+Прод-топология разделена на две машины и уже описана compose-файлами
+(нужны домен, VPS и туннель до домашней машины с данными — блокеры B7/B2):
+
+1. Из `infra/prod.env.example` / `infra/vps.env.example` собрать env-файлы
+   с реальными секретами (в репозитории только шаблоны; `CHANGE_ME_*` в prod отклоняются).
+2. На машине с данными: `docker compose -f infra/compose.prod.pc.yaml up -d`
+   (PostgreSQL, Redis, backend, bot).
+3. На VPS: `docker compose -f infra/compose.prod.vps.yaml up -d --build`
+   (web + Caddy с TLS; API/media/bot доступны через tunnel-upstream).
+4. Применить миграции (`alembic upgrade head`) и создать первого администратора
+   (`scripts/bootstrap_admin.py`, одноразовый токен из env).
+
+Подробности, проверки и откат — в [docs/DEPLOY.md](docs/DEPLOY.md) и [docs/RUNBOOK.md](docs/RUNBOOK.md).
 
 ## Статус реализации
 
@@ -190,6 +234,19 @@ legacy/    справочные материалы только для чтен�
 - [Отчёт безопасности](docs/SECURITY_REPORT.md) · [Отчёт тестирования](docs/TEST_REPORT.md)
 - [Runbook](docs/RUNBOOK.md) · [Блокировки](docs/BLOCKERS.md) · [Известные проблемы](docs/KNOWN_ISSUES.md)
 - [Вклад в проект](CONTRIBUTING.md) · [Политика безопасности](SECURITY.md) · [История изменений](CHANGELOG.md)
+
+## Дорожная карта
+
+Ближайшие шаги упираются не в код, а во внешние зависимости
+(полная таблица — [docs/BLOCKERS.md](docs/BLOCKERS.md), детали — [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md)):
+
+- Живой Telegram: токен бота, webhook по HTTPS, Mini App `/setdomain`,
+  первая покупка/возврат Telegram Stars (B2, B3, B5) и живого крипто-платежа (B10).
+- Платежи: sandbox-прогон YooKassa и фискализация (B4); chargebacks пока не реализованы (K15).
+- Хостинг и медиа: домен/VPS/туннель (B7), S3-совместимое хранилище с подписанными URL (B9, K18).
+- Юридический блок: реквизиты оператора (B8) и проверка документов квалифицированным юристом (K14).
+- Надёжность и тесты: durable-очередь обновлений бота вместо in-process (K11),
+  Playwright-e2e и нагрузочный тест квоты (K5, K13), ZAP/container-scan (K12).
 
 ## Лицензия
 

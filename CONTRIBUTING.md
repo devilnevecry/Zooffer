@@ -32,8 +32,9 @@ npm install
 npm run dev
 ```
 
-Demo accounts use the password `ZoofferDemo2026!`. Demo photos are generated placeholders, not real
-animal photography.
+Demo accounts use the password from the `ZOOFFER_DEMO_PASSWORD` environment
+variable (set it locally before seeding; it is never committed). Demo photos
+are generated placeholders, not real animal photography.
 
 ## Checks before a pull request
 
