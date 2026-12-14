@@ -1202,7 +1202,9 @@ async def seed(*, reset: bool = False) -> None:
         print("\nSeed complete:")
         for key, value in counts.items():
             print(f"  {key}: {value}")
-        print("\nDemo password for all accounts: ZOOFFER_DEMO_PASSWORD env var (not printed)")
+        print(
+            "\nDemo password for all accounts: ZOOFFER_DEMO_PASSWORD env var (not printed)"
+        )
 
 
 DEMO_USER_SPECS = [
