@@ -13,6 +13,23 @@ All notable changes to this project are documented here. The format follows
 - YooKassa sandbox verification and fiscalisation.
 - Playwright end-to-end tests and a quota concurrency load test.
 
+### Added
+
+- Brand logo assets (`docs/assets/logo.svg`, `logo-dark.svg`, `logo-icon.svg`)
+  in the project palette (`#00539c` → `#3c86c8`, paw mark); the web favicon
+  (`web/app/icon.svg`) now uses the same mark.
+- Production-grade README pass: light/dark logo header, matching-flow diagram,
+  production launch summary (`infra/compose.prod.*`) and a roadmap section
+  linked to blockers B2-B10.
+
+### Changed
+
+- Manifest versions aligned to `0.3.0` (backend, bot, web). The code base has
+  moved ~30 commits past `v0.2.1-repo-presentation` (new modules and routes);
+  `0.3.0` is the next feature increment and is not tagged yet.
+- The demo seed password is no longer hardcoded or printed: `seed_dev.py`
+  requires the `ZOOFFER_DEMO_PASSWORD` environment variable (local-only value).
+
 ## [0.2.1-repo-presentation] - 2026-10-25
 
 ### Added
