@@ -2,8 +2,8 @@
 
 # Zooffer
 
-[![CI](https://github.com/devilnevecry/Zooffer_final/actions/workflows/ci.yml/badge.svg)](https://github.com/devilnevecry/Zooffer_final/actions/workflows/ci.yml)
-[![version](https://img.shields.io/github/v/tag/devilnevecry/Zooffer_final?label=version&sort=semver)](https://github.com/devilnevecry/Zooffer_final/tags)
+[![CI](https://github.com/devilnevecry/Zooffer/actions/workflows/ci.yml/badge.svg)](https://github.com/devilnevecry/Zooffer/actions/workflows/ci.yml)
+[![version](https://img.shields.io/github/v/tag/devilnevecry/Zooffer?label=version&sort=semver)](https://github.com/devilnevecry/Zooffer/tags)
 [![licence](https://img.shields.io/badge/licence-proprietary-00539c)](LICENSE)
 
 Zooffer — русскоязычная платформа для поиска животных, размещения объявлений, взаимных совпадений и личной переписки. Один бэкенд на FastAPI обслуживает сайт на Next.js, Telegram-бота и Telegram Mini App.

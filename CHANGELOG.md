@@ -100,7 +100,7 @@ All notable changes to this project are documented here. The format follows
 - aiogram bot, signed callbacks, onboarding, notification worker and webhook endpoint.
 - Documentation set, ADRs, privacy model, threat model, security and test reports.
 
-[Unreleased]: https://github.com/devilnevecry/Zooffer_final/compare/v0.2.1-repo-presentation...HEAD
-[0.2.1-repo-presentation]: https://github.com/devilnevecry/Zooffer_final/compare/v0.2.0-payments-admin-qa...v0.2.1-repo-presentation
-[0.2.0-payments-admin-qa]: https://github.com/devilnevecry/Zooffer_final/releases/tag/v0.2.0-payments-admin-qa
-[0.1.0-bootstrap]: https://github.com/devilnevecry/Zooffer_final/releases/tag/v0.1.0-bootstrap
+[Unreleased]: https://github.com/devilnevecry/Zooffer/compare/v0.2.1-repo-presentation...HEAD
+[0.2.1-repo-presentation]: https://github.com/devilnevecry/Zooffer/compare/v0.2.0-payments-admin-qa...v0.2.1-repo-presentation
+[0.2.0-payments-admin-qa]: https://github.com/devilnevecry/Zooffer/releases/tag/v0.2.0-payments-admin-qa
+[0.1.0-bootstrap]: https://github.com/devilnevecry/Zooffer/releases/tag/v0.1.0-bootstrap
