@@ -3,13 +3,13 @@ import Link from "next/link";
 import { PURPOSE_LABELS } from "@/lib/format";
 import type { CategoryCount, Purpose } from "@/lib/types";
 
-import { ArrowIcon, HeartIcon, PawIcon, ShieldIcon, SparkIcon } from "./icons";
+import { ArrowIcon, MatchIcon, PawIcon, ShelterIcon, ShieldIcon } from "./icons";
 
 const icons = {
   sale: PawIcon,
-  mating: HeartIcon,
+  mating: MatchIcon,
   breeding_pedigree: ShieldIcon,
-  adoption: SparkIcon,
+  adoption: ShelterIcon,
 } as const;
 
 export function categoryCards(categories: CategoryCount[]) {
