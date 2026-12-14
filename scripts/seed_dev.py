@@ -7,7 +7,9 @@ Usage (from the repository root):
 
     .venv\\Scripts\\python scripts\\seed_dev.py
 
-Demo accounts all use the password ``ZoofferDemo2026!``:
+Demo accounts all use the password from the ``ZOOFFER_DEMO_PASSWORD``
+environment variable, which is required (set a local-only value before
+seeding; never reuse it outside local development):
 
     anna@example.com
     mikhail@example.com
@@ -24,6 +26,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import io
+import os
 import sys
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -66,7 +69,8 @@ from zooffer.schemas.listing import (
 from zooffer.services import auth_service, listing_service
 from zooffer.services.media import process_and_store_image
 
-DEMO_PASSWORD = "ZoofferDemo2026!"
+# Required from the environment; never hardcode a shared demo credential.
+DEMO_PASSWORD = os.environ.get("ZOOFFER_DEMO_PASSWORD", "")
 
 REGIONS: list[tuple[str, str, list[tuple[str, str, float, float]]]] = [
     (
@@ -1198,7 +1202,7 @@ async def seed(*, reset: bool = False) -> None:
         print("\nSeed complete:")
         for key, value in counts.items():
             print(f"  {key}: {value}")
-        print(f"\nDemo password for all accounts: {DEMO_PASSWORD}")
+        print("\nDemo password for all accounts: ZOOFFER_DEMO_PASSWORD env var (not printed)")
 
 
 DEMO_USER_SPECS = [
@@ -1245,6 +1249,11 @@ async def main() -> None:
         help="Delete demo users (cascades to their animals, listings and messages) first.",
     )
     args = parser.parse_args()
+    if not DEMO_PASSWORD:
+        parser.error(
+            "ZOOFFER_DEMO_PASSWORD is not set; set a local-only demo "
+            "password in the environment before seeding"
+        )
     try:
         await seed(reset=args.reset)
     finally:
