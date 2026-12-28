@@ -32,10 +32,13 @@ export default async function AdminPaymentsPage() {
           <span className="eyebrow">Биллинг</span>
           <h1>Платежи</h1>
           <p className="muted">
-            Реальные платежи не подключены без merchant-credentials. Здесь отображаются только
-            сохранённые заказы, включая тестовые.
+            Здесь отображаются сохранённые заказы, включая тестовые. Несопоставленные события
+            Telegram Stars проверяются отдельно.
           </p>
         </div>
+        <Link href="/admin/payments/stars-reviews" className="btn btn-secondary btn-sm">
+          Сверка Stars
+        </Link>
       </div>
 
       <div className="admin-table-scroll">
@@ -72,9 +75,7 @@ export default async function AdminPaymentsPage() {
           </tbody>
         </table>
       </div>
-      {data.items.length === 0 && (
-        <p className="muted">Заказов нет. Это ожидаемо, пока платёжный провайдер не подключён.</p>
-      )}
+      {data.items.length === 0 && <p className="muted">Заказов пока нет.</p>}
     </>
   );
 }

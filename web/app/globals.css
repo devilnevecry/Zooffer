@@ -7398,3 +7398,16 @@ button {
     font-size: 0.75rem;
   }
 }
+.stars-review .community-grid {
+  margin-top: 18px;
+}
+.stars-review-facts {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.stars-review-facts dd {
+  word-break: break-word;
+}
+.stars-review .btn-row {
+  flex-wrap: wrap;
+}

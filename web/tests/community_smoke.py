@@ -34,6 +34,10 @@ MSGS = [{"id":f"msg-{index:02d}","body":f"Тестовое сообщение {i
 OWNED = []
 FAVS = []
 MINI_PAGE = False
+STARS_REVIEWS = [
+    {"event_id":"receipt-1","order_id":None,"charge_id":"synthetic-charge-1","currency":"XTR","total_amount":50,"reason":"Тестовая несопоставленная запись","refund_state":"not_requested","can_refund":True,"can_resolve":False,"created_at":NOW},
+    {"event_id":"receipt-2","order_id":"fixture-order","charge_id":"synthetic-charge-2","currency":"XTR","total_amount":100,"reason":"Тестовое дублирование","refund_state":"not_requested","can_refund":False,"can_resolve":True,"created_at":NOW},
+]
 REVIEWS = [{"target_type":"story","target_public_id":"fixture-story","status":"pending","title":"Тестовая история","preview":"Текст для проверки","reason":None,"updated_at":NOW}]
 BASE = os.environ.get("ZOFFER_TEST_BASE", "http://127.0.0.1:3100")
 ARTIFACTS = Path(os.environ.get("ZOFFER_TEST_ARTIFACTS", "/tmp/zooffer-ui"))
@@ -89,6 +93,13 @@ class Fixture(BaseHTTPRequestHandler):
             self.send_json({"conversation":CONV,"messages":MSGS[-10:],"next_cursor":"older","has_more":True})
         elif path == "/api/v1/conversations/fixture-chat/messages":
             self.send_json({"items":MSGS[:-10],"next_cursor":None,"has_more":False})
+        elif path == "/api/v1/admin/stars-reviews":
+            if ME["user"]["role"] not in ("admin","superadmin") or not ME["user"].get("mfa_verified"):
+                self.send_json({},403)
+                return
+            from urllib.parse import parse_qs
+            status = parse_qs(urlparse(self.path).query).get("status",["open"])[0]
+            self.send_json({"items":[item for item in STARS_REVIEWS if (item["refund_state"] in ("succeeded","matched")) == (status=="resolved")]})
         elif path == "/api/v1/admin/listings":
             self.send_json({"items": [], "meta": {}})
         elif path == "/api/v1/admin/content-reviews":
@@ -149,6 +160,20 @@ class Fixture(BaseHTTPRequestHandler):
             self.send_json(MSGS[-1])
         elif path == "/api/v1/reports":
             self.send_json({"public_id":"fixture-report"})
+        elif path == "/api/v1/admin/stars-reviews/receipt-1/refund":
+            if ME["user"]["role"]!="superadmin" or not ME["user"].get("mfa_verified") or not STARS_REVIEWS[0]["can_refund"]:
+                self.send_json({},403)
+                return
+            STARS_REVIEWS[0]["refund_state"]="pending"
+            STARS_REVIEWS[0]["can_refund"]=False
+            self.send_json({"error":{"message":"Подтверждение не получено"}},502)
+        elif path == "/api/v1/admin/stars-reviews/receipt-2/resolve":
+            if ME["user"]["role"]!="superadmin" or not ME["user"].get("mfa_verified"):
+                self.send_json({},403)
+                return
+            STARS_REVIEWS[1]["refund_state"]="matched"
+            STARS_REVIEWS[1]["can_resolve"]=False
+            self.send_json(STARS_REVIEWS[1])
         elif path == "/api/v1/admin/content-reviews/story/fixture-story":
             REVIEWS[0]["status"] = "approved" if body["action"] == "approve" else "rejected"
             REVIEWS[0]["reason"] = body["reason"]
@@ -369,12 +394,52 @@ def main():
         desktop.get_by_role("button",name="Одобрено",exact=True).click()
         expect(desktop.get_by_role("heading",name="Тестовая история")).to_be_visible()
         desktop.screenshot(path=ARTIFACTS / "admin-review-fixture.png",full_page=True)
+        # Authentic-unmatched Stars review UI mock only: permissions, explicit confirmation, uncertain refund refetch.
+        desktop.goto(BASE + "/admin/payments/stars-reviews")
+        expect(desktop.get_by_role("heading",name="Нет доступа к сверке Stars")).to_be_visible()
+        ME["user"] = {**ME["user"],"role":"admin"}
+        desktop.goto(BASE + "/admin/payments/stars-reviews")
+        expect(desktop.get_by_role("heading",name="Сверка Stars",exact=True)).to_be_visible()
+        expect(desktop.get_by_text("Тестовая несопоставленная запись")).to_be_visible()
+        expect(desktop.get_by_role("button",name="Запросить возврат Stars")).to_have_count(0)
+        expect(desktop.get_by_role("button",name="Закрыть сверку")).to_have_count(0)
+        ME["user"] = {**ME["user"],"role":"superadmin"}
+        desktop.goto(BASE + "/admin/payments/stars-reviews")
+        refund=desktop.get_by_role("button",name="Запросить возврат Stars")
+        refund.click()
+        review=desktop.get_by_role("dialog",name="Подтвердить запрос возврата")
+        expect(review.get_by_text("synthetic-charge-1",exact=True)).to_be_visible()
+        expect(review.get_by_text("50 XTR",exact=True)).to_be_visible()
+        confirm=review.get_by_role("button",name="Подтвердить запрос возврата")
+        expect(confirm).to_be_disabled()
+        review.get_by_label("Обоснование решения").fill("Локальная тестовая сверка")
+        expect(confirm).to_be_disabled()
+        review.get_by_role("checkbox").check()
+        review.get_by_role("button",name="Отмена",exact=True).click()
+        assert not any(path=="/api/v1/admin/stars-reviews/receipt-1/refund" for path,_,_ in WRITES)
+        refund.click()
+        review.get_by_label("Обоснование решения").fill("Локальная тестовая сверка")
+        review.get_by_role("checkbox").check()
+        confirm.click()
+        expect(desktop.get_by_text("Возврат ожидает подтверждения",exact=True)).to_be_visible()
+        expect(desktop.get_by_role("button",name="Запросить возврат Stars")).to_have_count(0)
+        expect(desktop.get_by_text("Возврат не подтверждён.",exact=False)).to_be_visible()
+        desktop.get_by_role("button",name="Закрыть сверку",exact=True).click()
+        close=desktop.get_by_role("dialog",name="Закрыть сверку")
+        expect(close.get_by_text("Деньги не переводятся",exact=False)).to_be_visible()
+        close.get_by_label("Обоснование решения").fill("Локальный тест: сопоставлено")
+        close.get_by_role("checkbox").check()
+        close.get_by_role("button",name="Закрыть запись").click()
+        expect(close).to_have_count(0)
+        desktop.get_by_role("button",name="Закрытые",exact=True).click()
+        expect(desktop.get_by_text("Сопоставлено с заказом",exact=True)).to_be_visible()
+        assert len([path for path,_,_ in WRITES if path=="/api/v1/admin/stars-reviews/receipt-1/refund"])==1
         desktop.goto(BASE + "/login?next=%2F%5Cevil.example")
         expect(desktop).to_have_url(BASE + "/account")
         browser.close()
     api.shutdown()
     assert not any(method == "POST" and path in ("/api/v1/billing/orders", "/api/v1/billing/stars/invoice") for method,path in REQUESTS)
-    print("Community, mobile/dark layout, pilot gates, Telegram checkout guard, consent/MFA, report focus, admin moderation, search/listing, discovery/match, chat and listing renew consent: passed")
+    print("Community, mobile/dark layout, pilot gates, Telegram checkout guard, consent/MFA, report focus, admin moderation, search/listing, discovery/match, chat and listing renew consent and mocked Stars review: passed")
 
 
 if __name__ == "__main__":
