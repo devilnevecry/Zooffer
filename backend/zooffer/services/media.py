@@ -14,7 +14,7 @@ from PIL import Image, ImageOps
 from zooffer.config import settings
 from zooffer.core.errors import ValidationAppError
 
-ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP"}
+ALLOWED_FORMATS = ("JPEG", "PNG", "WEBP")
 MAX_IMAGES_PER_ANIMAL = 10
 FULL_SIZE = (1600, 2000)
 THUMB_SIZE = (640, 800)
@@ -139,9 +139,11 @@ def _validate_and_normalise(content: bytes) -> Image.Image:
     if len(content) > settings.max_upload_bytes:
         raise ValidationAppError("Файл слишком большой", code="file_too_large")
     try:
-        image = Image.open(io.BytesIO(content))
+        # Limit decoder selection at both opens, before parsing untrusted files.
+        # In particular, unsupported TIFF input must never reach its decoder.
+        image = Image.open(io.BytesIO(content), formats=ALLOWED_FORMATS)
         image.verify()
-        image = Image.open(io.BytesIO(content))
+        image = Image.open(io.BytesIO(content), formats=ALLOWED_FORMATS)
     except Exception as exc:
         raise ValidationAppError(INVALID_IMAGE_MESSAGE, code="invalid_image") from exc
     if image.format not in ALLOWED_FORMATS:

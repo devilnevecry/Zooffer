@@ -139,7 +139,7 @@ jobs:
             detect --source=/repo --redact --no-banner -v
 
   audit:
-    name: Dependency audit (advisory)
+    name: Dependency audit (Python advisory)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     continue-on-error: true
@@ -160,6 +160,14 @@ jobs:
 
       - name: pip-audit
         run: pip-audit --progress-spinner off
+
+  audit-web:
+    name: Dependency audit (web advisory)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v7
         with:

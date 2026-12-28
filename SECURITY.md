@@ -40,3 +40,17 @@ deployment is not permitted without written approval.
 - A fix is prepared privately; a security advisory and release notes are published after the fix.
 - Secrets that leak into history are rotated and the history is rewritten before pushing; see
   `docs/RUNBOOK.md`.
+
+## Open dependency advisory: Pillow
+
+As of 2026-12-28, [GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940)](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9)
+affects the pinned Pillow 13.0.0 and has no published fixed release. The advisory concerns
+signed integer division or modulo in Pillow's ImageMath operations. Zooffer does not
+use ImageMath. Its media pipeline accepts only JPEG, PNG and WebP, now restricting
+Pillow's decoder selection before parsing, and converts accepted images to RGB before
+re-encoding them. A regression test verifies that TIFF cannot reach its decoder.
+
+These controls reduce exposure to the reported code path; they do not patch Pillow.
+Pillow remains necessary for image normalization, metadata removal, and WebP output.
+The dependency audit therefore remains enabled without an ignore rule. Upgrade to a
+released fixed version when available and rerun the media tests and dependency audit.
