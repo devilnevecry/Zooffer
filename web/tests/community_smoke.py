@@ -31,6 +31,7 @@ CONV = {"public_id":"fixture-chat","conversation_type":"match","counterpart":OWN
         "last_message":None,"unread_count":0,"last_message_at":None,"updated_at":NOW,"blocked":False}
 MSGS = [{"id":f"msg-{index:02d}","body":f"Тестовое сообщение {index}","mine":False,"edited_at":None,
          "created_at":f"2026-01-01T00:{index:02d}:00Z"} for index in range(1,31)]
+OWNED = []
 FAVS = []
 MINI_PAGE = False
 REVIEWS = [{"target_type":"story","target_public_id":"fixture-story","status":"pending","title":"Тестовая история","preview":"Текст для проверки","reason":None,"updated_at":NOW}]
@@ -95,7 +96,7 @@ class Fixture(BaseHTTPRequestHandler):
             status = parse_qs(urlparse(self.path).query).get("status", ["pending"])[0]
             self.send_json({"items": [item for item in REVIEWS if item["status"] == status]})
         elif path == "/api/v1/listings":
-            self.send_json([])
+            self.send_json(OWNED)
         elif path == "/api/v1/public/dictionaries":
             self.send_json({"regions": [], "cities": [], "breeds": []})
         elif path == "/api/v1/public/home":
@@ -126,6 +127,15 @@ class Fixture(BaseHTTPRequestHandler):
             self.send_json(ME)
         elif path == "/api/v1/billing/preview":
             self.send_json(PREVIEW)
+        elif path.endswith("/renew") or path.endswith("/publish"):
+            if path.startswith("/api/v1/listings/") and all(body.get(flag) is True for flag in ("confirm_adult","confirm_animal_welfare","confirm_photo_rights","confirm_no_prohibited","confirm_accuracy")):
+                listing_id=path.split("/")[-2]
+                item=next((row for row in OWNED if row["public_id"] == listing_id),None)
+                if item:
+                    item["status"]="pending_moderation"
+                    self.send_json(item)
+                    return
+            self.send_json({"error":{"message":"Обязательные подтверждения отсутствуют"}},422)
         elif path == "/api/v1/discovery/swipes":
             self.send_json({"action":body["action"],"remaining":9,"limit":10,"resets_at":NOW,"unlimited":False,
                             "match_created":body["action"]=="like","conversation_public_id":"fixture-chat" if body["action"]=="like" else None})
@@ -291,6 +301,28 @@ def main():
         expect(mini.get_by_role("heading",name="Оскар",exact=True)).to_be_visible()
         MINI_PAGE=False
         mini.goto(BASE + "/tg/subscription")
+        # Renew and re-publish require five new confirmations; cancellation sends nothing.
+        OWNED.extend([{**LISTING,"public_id":"owned-1","title":"Тестовое истёкшее объявление","updated_at":NOW,"status":"expired"},
+                      {**LISTING,"public_id":"owned-2","title":"Тестовый черновик","updated_at":NOW,"status":"draft"}])
+        desktop.goto(BASE + "/account/listings")
+        desktop.get_by_role("button",name="Продлить",exact=True).click()
+        renew=desktop.get_by_role("dialog",name="Продлить объявление")
+        expect(renew).to_be_visible()
+        submit=renew.get_by_role("button",name="Отправить на проверку")
+        expect(submit).to_be_disabled()
+        expect(renew.get_by_role("checkbox",checked=False)).to_have_count(5)
+        renew.get_by_role("button",name="Отмена",exact=True).click()
+        assert not any(path.endswith("/renew") for path,_,_ in WRITES)
+        desktop.get_by_role("button",name="Продлить",exact=True).click()
+        for checkbox in renew.get_by_role("checkbox").all():
+            checkbox.check()
+        submit.click()
+        expect(renew).to_have_count(0)
+        assert any(path=="/api/v1/listings/owned-1/renew" and all(body.values()) for path,body,_ in WRITES)
+        desktop.get_by_role("button",name="Опубликовать",exact=True).click()
+        publish=desktop.get_by_role("dialog",name="Отправить на проверку")
+        expect(publish.get_by_role("checkbox",checked=False)).to_have_count(5)
+        publish.get_by_role("button",name="Отмена",exact=True).click()
         # Pending Telegram account: cannot access Mini App actions before explicit consent.
         ME["user"] = {**USER, "first_name": None, "onboarding_completed": False}
         mini.reload()
@@ -342,7 +374,7 @@ def main():
         browser.close()
     api.shutdown()
     assert not any(method == "POST" and path in ("/api/v1/billing/orders", "/api/v1/billing/stars/invoice") for method,path in REQUESTS)
-    print("Community, mobile/dark layout, pilot gates, Telegram checkout guard, consent/MFA, report focus, admin moderation, search/listing, discovery/match and chat: passed")
+    print("Community, mobile/dark layout, pilot gates, Telegram checkout guard, consent/MFA, report focus, admin moderation, search/listing, discovery/match, chat and listing renew consent: passed")
 
 
 if __name__ == "__main__":
