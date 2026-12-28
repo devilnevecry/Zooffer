@@ -137,7 +137,7 @@ Important caveats:
   re-fetches the payment before changing state. The reverse proxy must additionally allow-list
   YooKassa IP ranges in production.
 - The adapter has not been run against a real sandbox shop because no credentials exist (B4).
-- Receipts/54-ФЗ fiscalisation, recurring consent and refund notification templates are not
+- Receipts / Federal Law No. 54-FZ fiscalisation, recurring consent and refund notification templates are not
   implemented.
 - `YOOKASSA_RETURN_URL` must point to the public checkout/return URL.
 

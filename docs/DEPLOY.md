@@ -165,7 +165,7 @@ If the invoice does not appear, check `docker compose logs backend bot` for
 ## 6. Legal placeholders
 
 Before public launch, replace the `<...>` fields in the legal pages
-(`web/app/(site)/legal/[document]/page.tsx`): ФИО, ИНН, region, address, contact
+(`web/app/(site)/legal/[document]/page.tsx`): full name, taxpayer ID (INN), region, address, contact
 e-mail/Telegram. The rest of the text is ready to use.
 
 ## Updating

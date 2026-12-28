@@ -7,14 +7,14 @@
 
 | Item | Status | Notes |
 |---|---|---|
-| Legal entity / ИП details (name, ИНН, ОГРН, address) | **BLOCKED** (B8) | Placeholders in `docs/legal`; never fabricated |
+| Legal entity / sole proprietor details (name, INN, OGRN, address) | **BLOCKED** (B8) | Placeholders in `docs/legal`; never fabricated |
 | Public offer / terms of use | Template | Requires review before accepting payments |
-| Privacy policy (152-ФЗ) | Template | Must name the operator, purposes, legal bases, retention and rights |
+| Privacy policy (Federal Law No. 152-FZ) | Template | Must name the operator, purposes, legal bases, retention and rights |
 | Personal data consent | Implemented | Versioned consent rows at registration and support/partner forms |
 | Cookies notice | Template | Session cookie is strictly necessary; analytics must be opt-in if added |
 | Contact and support details | Placeholder | Fill before launch |
 
-## Personal data (152-ФЗ)
+## Personal data (Federal Law No. 152-FZ)
 
 | Requirement | Implementation | Status |
 |---|---|---|
@@ -45,7 +45,7 @@
 |---|---|---|
 | Price and terms before payment | Plan cards, period, cancellation and refund summary | Implemented |
 | Recurring payment consent | No automatic charges: each period requires a new payment, and the cancellation path is visible | Implemented (design) |
-| Receipts / 54-ФЗ online cashier | Not integrated | **BLOCKED** (B4) |
+| Receipts / Federal Law No. 54-FZ online cashier | Not integrated | **BLOCKED** (B4) |
 | Refund path | Admin refund revokes entitlement; provider refund call implemented | Fake verified; real provider `BLOCKED` |
 | Consistent pricing across web and Telegram | Stars pricing requires a documented conversion policy | **REVIEW** (B5) |
 | Card data | Never stored; provider-hosted forms only | Implemented |

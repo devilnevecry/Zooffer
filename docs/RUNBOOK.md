@@ -103,7 +103,7 @@ The exact two-host procedure is in `docs/DEPLOY.md` (PC: `infra/compose.prod.pc.
 2. **Contain:** revoke sessions (`auth_sessions`), rotate the affected secret, disable the provider
    in config if payments are involved.
 3. **Assess:** identify affected users/data from audit logs; preserve logs.
-4. **Notify:** follow the approved 152-ФЗ breach procedure and legal advice.
+4. **Notify:** follow the approved Federal Law No. 152-FZ breach procedure and legal advice.
 5. **Recover:** patch, test, redeploy, verify reconciliation.
 6. **Review:** write a post-mortem with timeline and preventive actions.
 

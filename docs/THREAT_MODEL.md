@@ -52,7 +52,7 @@ API ⇄ object storage; API ⇄ payment provider; staff browser ⇄ admin router
 | T18 | Secrets in repository or client bundle | Info | `.env` ignored, gitleaks pre-commit/CI, secret manager in prod, fail-fast config | gitleaks, bundle scan |
 | T19 | Backup loss / ransomware | Availability | Encrypted off-site backups (Russia-localised), restore drills, least-privilege DB roles | restore runbook record |
 | T20 | Illegal/prohibited listings (species, cruelty, commercial abuse of adoption) | Compliance | Prohibited-list policy, declarations, moderation queue, reporting taxonomy, takedown | moderation tests + policy docs |
-| T21 | Legal non-compliance (152-ФЗ localisation, consent, advertising marking) | Compliance | Compliance checklist, consent versions, RU hosting, ad labels, legal review flags | `COMPLIANCE.md` review |
+| T21 | Legal non-compliance (Federal Law No. 152-FZ localisation, consent, advertising marking) | Compliance | Compliance checklist, consent versions, RU hosting, ad labels, legal review flags | `COMPLIANCE.md` review |
 
 ## Residual risks accepted for now
 

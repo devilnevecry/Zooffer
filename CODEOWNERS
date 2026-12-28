@@ -1,10 +1,10 @@
 # Default owner for everything in this repository.
-* @devilnevecry
+* @l0s33r
 
 # Security-sensitive areas require the owner as reviewer.
-/backend/zooffer/services/auth_service.py @devilnevecry
-/backend/zooffer/services/billing_service.py @devilnevecry
-/backend/zooffer/services/payments.py @devilnevecry
-/backend/zooffer/api/v1/admin.py @devilnevecry
-/bot/zooffer_bot/callbacks.py @devilnevecry
-/.github/ @devilnevecry
+/backend/zooffer/services/auth_service.py @l0s33r
+/backend/zooffer/services/billing_service.py @l0s33r
+/backend/zooffer/services/payments.py @l0s33r
+/backend/zooffer/api/v1/admin.py @l0s33r
+/bot/zooffer_bot/callbacks.py @l0s33r
+/.github/ @l0s33r
