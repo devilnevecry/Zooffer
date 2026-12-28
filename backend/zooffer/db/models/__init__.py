@@ -46,6 +46,7 @@ from zooffer.db.models.story import Story, StoryBookmark, StoryComment, StoryRea
 from zooffer.db.models.system import (
     AnalyticsEvent,
     CampaignAttribution,
+    ContentReview,
     LegalDocument,
     ListingSlugHistory,
     ModerationAction,
@@ -99,6 +100,7 @@ __all__ = [
     "ChannelSubscription",
     "City",
     "Consent",
+    "ContentReview",
     "Conversation",
     "ConversationParticipant",
     "Credential",

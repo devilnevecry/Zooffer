@@ -26,7 +26,7 @@ async def create_channel(payload: ChannelCreateRequest, auth: CurrentAuth, db: D
 
 @router.get("")
 async def list_channels(
-    db: DbSession, limit: int = Query(default=50, le=200)
+    db: DbSession, limit: int = Query(default=50, ge=1, le=200)
 ) -> ChannelListResponse:
     channels = await channel_service.list_channels(db, limit=limit)
     items = [PublicChannelView(**await channel_service.channel_to_public(db, c)) for c in channels]

@@ -1,221 +1,121 @@
-# Production deployment
+# Recommended production deployment
 
-Two hosts, one public domain:
-
-```text
-Internet
-  │  https://<DOMAIN>
-  ▼
-VPS — Caddy (TLS) + Next.js website (container "web")
-  │      /api/*, /media/*  ──▶ tunnel ──▶ PC:8000 (FastAPI)
-  │      /telegram/*       ──▶ tunnel ──▶ PC:8081 (bot, only in webhook mode)
-  │      everything else   ──▶ web:3000
-  ▼
-Home PC (Windows 11 + Docker Desktop)
-  backend, bot (polling by default), PostgreSQL, Redis, media volume
-```
-
-The bot defaults to **polling**, which works behind NAT/CGNAT and needs no inbound
-port. The website always reaches the API through the tunnel, so the PC never has to
-accept connections from the open internet.
-
-## What you need
-
-1. A domain, for example `zooffer.ru`, with access to DNS.
-2. A VPS with Docker and ports 80/443 open.
-3. The Windows 11 PC with Docker Desktop.
-4. A bot from [@BotFather](https://t.me/BotFather): token and username.
-5. A tunnel between VPS and PC. [Tailscale](https://tailscale.com/) is the simplest:
-   install it on both machines and use the PC's `100.x.y.z` address from the VPS.
-
-## 1. DNS
-
-Create an `A` record:
+Use the single-host Compose stack for the launch pilot. A dedicated Linux server avoids relying
+on a home PC remaining online. No server is purchased or deployed by this repository.
+A separate older split-host PC/VPS topology is retained for operators who already use it;
+that option requires explicit private tunnel/firewall configuration and is not the recommended pilot.
 
 ```text
-<DOMAIN>  A  <VPS_PUBLIC_IP>
+Internet -> Caddy :80/:443 (TLS)
+             ├── /api/* and /media/* -> FastAPI (non-root)
+             ├── /telegram/webhook   -> Telegram bot (non-root)
+             └── /                    -> Next.js
+                   ├── PostgreSQL (private network)
+                   ├── Redis (private network)
+                   └── media volume
 ```
 
-Wait until `ping <DOMAIN>` resolves to the VPS.
+## Prerequisites
 
-## 2. Start the PC stack
+- Linux server with Docker Engine and Compose v2, DNS domain controlled by the owner.
+- A Telegram bot created by the owner using BotFather, actual token kept in a secret store.
+- Private firewall (SSH limited as appropriate, only public TCP 80/443 and optional UDP 443).
+- Sufficient disk for database, media, build cache and encrypted backups.
+- Completed legal/operator details and launch checklist in [LAUNCH_READINESS.md](LAUNCH_READINESS.md).
 
-```powershell
-cd C:\path\to\Zooffer
+## Configure
 
-Copy-Item infra\prod.env.example infra\.env
-notepad infra\.env          # fill every <PLACEHOLDER>
+```sh
+git clone https://github.com/l0s33r/Zooffer.git
+cd Zooffer
+cp infra/single-host.env.example infra/.env
+chmod 600 infra/.env
+# Edit privately, never paste secrets into a commit or issue.
+python -c 'import secrets; print(secrets.token_urlsafe(48))'
 ```
 
-Generate the three secrets (run three times):
+Generate independent URL-safe values for POSTGRES_PASSWORD, REDIS_PASSWORD, SESSION_SECRET,
+SECRET_PEPPER, METRICS_TOKEN, TELEGRAM_WEBHOOK_SECRET. Preserve SECRET_PEPPER securely:
+it encrypts private data and cannot simply be regenerated after a restore.
 
-```powershell
-python -c "import secrets; print(secrets.token_urlsafe(48))"
+Fill real domain, ACME contact, bot token/username and optional channel. Keep
+`TELEGRAM_STARS_ENABLED=false`, `ENABLE_ANIMAL_COMMERCIAL_LISTINGS=false` and
+`ENABLE_MARKET_ORDERS=false`. Use the actual checked-out Git SHA as IMAGE_TAG.
+Never expose PostgreSQL/Redis or the backend/bot application port to the internet.
+
+The Caddy service uses a fixed trusted proxy address 172.29.240.2 on an isolated edge
+network; backend trusts only that peer for forwarded client IP. If this subnet collides
+with an existing local network, change both the edge subnet and FORWARDED_ALLOW_IPS
+consistently. Never set trusted proxies to "*".
+
+## Stage before launch
+
+```sh
+docker compose -f infra/compose.prod.yaml --env-file infra/.env config --quiet
+docker compose -f infra/compose.prod.yaml --env-file infra/.env up -d --build db redis migrate backend
+docker compose -f infra/compose.prod.yaml --env-file infra/.env ps
+docker compose -f infra/compose.prod.yaml --env-file infra/.env logs --tail=100 migrate backend
 ```
 
-Required values in `infra/.env`:
+The one-shot migration service applies Alembic then idempotently seeds dictionaries and
+unapproved price placeholders. It creates no demo users/listings. The backend waits for successful
+migration; healthy readiness checks require Postgres and Redis. Test-mode CI runs this path
+without real bot calls. Do not run a demo seed in production.
 
-- `APP_BASE_URL`, `API_BASE_URL`, `PUBLIC_API_URL`, `MEDIA_PUBLIC_BASE_URL` →
-  `https://<DOMAIN>`
-- `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `SESSION_SECRET`, `SECRET_PEPPER`,
-  `METRICS_TOKEN`
-- `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET`,
-  `TELEGRAM_ADMIN_CHAT_ID`
-- `PAYMENT_PROVIDER=telegram_stars`, `TELEGRAM_STARS_ENABLED=true`
+Once actual domain and owner credentials are configured, start the remaining services:
 
-Build and start:
-
-```powershell
-docker compose -f infra\compose.prod.pc.yaml up -d --build
+```sh
+docker compose -f infra/compose.prod.yaml --env-file infra/.env up -d --build
+curl -fsS https://YOUR-DOMAIN/api/healthz
+curl -fsS https://YOUR-DOMAIN/api/readyz
 ```
 
-Apply the database schema and reference data:
+Caddy obtains TLS for your DNS domain. Bots run webhook mode; only authentic secret-header
+updates reach the Telegram route, with critical payment deliveries acknowledged after processing.
+Start/configure the live bot only on your own approved deployment.
 
-```powershell
-docker compose -f infra\compose.prod.pc.yaml run --rm backend alembic upgrade head
-docker compose -f infra\compose.prod.pc.yaml run --rm backend python scripts/seed_prod.py
+## Owner onboarding
+
+BotFather: set the website login domain and Mini App URL `https://YOUR-DOMAIN/tg`.
+Send /start and explicitly accept the versioned rules/privacy and adult declaration.
+The website and Mini App share the same account. Create the first staff administrator using
+a one-time bootstrap secret set privately in the environment, then remove the secret:
+
+```sh
+docker compose -f infra/compose.prod.yaml --env-file infra/.env run --rm backend \
+  python scripts/bootstrap_admin.py --telegram-id YOUR_NUMERIC_ID
 ```
 
-Create the first administrator. First open the bot, send `/start` and accept the
-terms, then:
+Enable TOTP in settings; admin routes require a freshly verified MFA session, not simply an
+enrolled factor or Telegram login. Never grant staff access to a third party just for testing.
 
-```powershell
-docker compose -f infra\compose.prod.pc.yaml run --rm `
-  -e ADMIN_BOOTSTRAP_TOKEN=<LONG_RANDOM_SECRET> `
-  backend python scripts/bootstrap_admin.py --telegram-id <YOUR_TELEGRAM_ID>
+## Approve commercial prices
+
+After the owner approves pricing and legal/refund/support requirements, set actual integer XTR
+prices explicitly. This action is not part of a regular deploy:
+
+```sh
+docker compose -f infra/compose.prod.yaml --env-file infra/.env run --rm backend \
+  python scripts/seed_prod.py --approve-prices --stars-plus OWNER_APPROVED_XTR \
+  --stars-premium OWNER_APPROVED_HIGHER_XTR
 ```
 
-After that, remove `ADMIN_BOOTSTRAP_TOKEN` from the environment.
+Only after staging verification set TELEGRAM_STARS_ENABLED=true and recreate backend/bot.
+Use an owner-operated authorized Telegram test purchase/refund; this repository never initiates
+a real payment in automated tests. Verify one charge, one entitlement, correct cancellation
+and refund with admin reconciliation. Keep crypto/card paths disabled in Telegram.
+Do not claim recurring automatic billing; renewal is manual.
 
-Check the API locally:
+## Backup, update, rollback
 
-```powershell
-curl http://localhost:8000/api/healthz
-curl http://localhost:8000/api/readyz
-```
+See [RUNBOOK.md](RUNBOOK.md). Before an update create a verified encrypted DB+media backup
+and retain the previous image tag. Use a maintenance window. Do not blindly downgrade schema or
+restore over an active production database.
 
-Both must answer `{"status":"ok"...}`.
+## Existing split-host deployment
 
-### Tunnel address
-
-In the Tailscale admin console find the PC's address, e.g. `100.101.102.103`.
-From the VPS:
-
-```bash
-curl http://100.101.102.103:8000/api/healthz
-```
-
-If this works, the VPS can reach the backend.
-
-> The PC stack publishes port `8000` so the VPS can reach the API through the
-> tunnel. Restrict that port with the Windows firewall to the Tailscale/WireGuard
-> interface, and never forward it on the home router.
-
-## 3. Start the VPS stack
-
-```bash
-cd /opt/Zooffer          # clone/copy the repository here
-cp infra/vps.env.example infra/.env
-nano infra/.env          # fill every <PLACEHOLDER>
-```
-
-In `infra/.env` on the VPS:
-
-- `ZOOFER_DOMAIN=<DOMAIN>`
-- `ZOOFER_EMAIL=<your e-mail for Let's Encrypt>`
-- `ZOOFER_BACKEND_UPSTREAM=http://100.101.102.103:8000` (PC tunnel address)
-- `ZOOFER_BOT_UPSTREAM=http://100.101.102.103:8081` (only used in webhook mode)
-- `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME`, `NEXT_PUBLIC_TELEGRAM_BOT_URL`,
-  `NEXT_PUBLIC_TELEGRAM_MINI_APP_URL=https://<DOMAIN>/tg`
-
-Build and start:
-
-```bash
-docker compose -f infra/compose.prod.vps.yaml up -d --build
-```
-
-Caddy obtains a TLS certificate automatically. Check:
-
-```bash
-curl https://<DOMAIN>/api/healthz
-curl -I https://<DOMAIN>/
-```
-
-## 4. BotFather settings
-
-1. `/setdomain` → choose the bot → `<DOMAIN>` (needed by the site's Login Widget).
-2. `/setmenubutton` → choose the bot → URL `https://<DOMAIN>/tg` (Mini App).
-3. Optional: `/setdescription`, `/setabouttext`, `/setuserpic`.
-
-Mini App short name: `/newapp` → choose the bot → title `Zooffer` → short name
-`zooffer` → URL `https://<DOMAIN>/tg`.
-
-## 5. Verify Telegram Stars
-
-1. Open the bot, send `/start`, accept the terms.
-2. Send `/buy`, choose a paid plan.
-3. Telegram must show an invoice in **Stars** (XTR), not a card form.
-4. Pay the smallest plan once.
-5. The bot must answer “Оплата получена”, and `/subscription` shows the active plan.
-6. The admin panel must show the payment with a `telegram_payment_charge_id`.
-
-If the invoice does not appear, check `docker compose logs backend bot` for
-`telegram` errors and confirm `PAYMENT_PROVIDER=telegram_stars`.
-
-## 6. Legal placeholders
-
-Before public launch, replace the `<...>` fields in the legal pages
-(`web/app/(site)/legal/[document]/page.tsx`): full name, taxpayer ID (INN), region, address, contact
-e-mail/Telegram. The rest of the text is ready to use.
-
-## Updating
-
-```powershell
-# PC
-git pull
-docker compose -f infra\compose.prod.pc.yaml up -d --build
-docker compose -f infra\compose.prod.pc.yaml run --rm backend alembic upgrade head
-```
-
-```bash
-# VPS
-git pull
-docker compose -f infra/compose.prod.vps.yaml up -d --build
-```
-
-## Backups
-
-Database (PC):
-
-```powershell
-docker compose -f infra\compose.prod.pc.yaml exec db `
-  pg_dump -U zooffer -d zooffer > "zooffer-$(Get-Date -Format yyyy-MM-dd).sql"
-```
-
-Media is in the Docker volume `zooffer-prod-pc_media`. Back it up with:
-
-```powershell
-docker run --rm -v zooffer-prod-pc_media:/data -v ${PWD}:/backup alpine `
-  tar czf /backup/media.tar.gz -C /data .
-```
-
-Keep at least 7 daily database dumps and one weekly media archive off the PC.
-
-## Troubleshooting
-
-| Symptom | Check |
-|---|---|
-| Caddy serves 502 on `/api` | Tunnel address wrong or PC backend down; `curl http://<PC_IP>:8000/api/healthz` from the VPS |
-| Website loads but login widget absent | `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` was empty **during the VPS build**; rebuild web |
-| Login widget says “Bot domain invalid” | BotFather `/setdomain` is not set to `<DOMAIN>` |
-| Mini App opens blank | `NEXT_PUBLIC_TELEGRAM_MINI_APP_URL` and `/tg` URL in BotFather |
-| Invoice not created | Backend logs; `TELEGRAM_BOT_TOKEN` and `TELEGRAM_STARS_ENABLED=true` |
-| `Invalid production configuration` at startup | One of the required secrets is missing/short; the message lists each field |
-| Bot silent | `docker compose logs bot`; polling mode requires outbound internet only |
-
-## Health endpoints
-
-- `https://<DOMAIN>/api/healthz`
-- `https://<DOMAIN>/api/readyz`
-- `https://<DOMAIN>/api/metrics` with `Authorization: Bearer $METRICS_TOKEN`
-- `https://<DOMAIN>/telegram/webhook/healthz` (webhook mode only)
+`infra/compose.prod.pc.yaml` + `infra/compose.prod.vps.yaml` are retained. A private tunnel
+must route API and webhook; bind host ports only to trusted tunnel/firewall scope and explicitly
+set TRUSTED_PROXY_IPS to the trusted proxy address, never "*". Polling is allowed for local
+development/nonmonetized testing only; production Stars requires webhook mode. Keep the same
+public HTTPS domain and private secret controls. Use single-host deployment for a new installation.

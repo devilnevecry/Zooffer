@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import re
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import urlparse
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -19,6 +21,7 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,
+        hide_input_in_errors=True,
     )
 
     environment: Literal["dev", "test", "staging", "prod"] = "dev"
@@ -65,17 +68,15 @@ class Settings(BaseSettings):
     telegram_stars_enabled: bool = False
     """Expose Telegram Stars purchase in the bot and Mini App.
 
-    Usually implied by ``PAYMENT_PROVIDER=telegram_stars`` but kept as a separate
-    switch so a deployment can beta-test Stars while another provider is selected
-    for the website.
+    Explicit opt-in: production must set this only after launch verification. A
+    configured bot token or provider alone cannot enable purchases.
     """
 
     crypto_payment_enabled: bool = False
     """Additional purchase path: crypto wallet payments (for example a Telegram wallet).
 
-    When enabled, the bot creates crypto wallet payment orders instead of Telegram
-    Stars invoices. The wallet address / asset are configured below. This is an
-    additional method and does not remove the Telegram Stars path.
+    Optional legacy web-only provider. Never offered by Telegram bot or Mini App.
+    Disabled by default; must not be enabled for Telegram digital goods.
     """
 
     crypto_payment_wallet_address: str = ""
@@ -115,6 +116,11 @@ class Settings(BaseSettings):
     sentry_dsn: str = ""
     hibp_enabled: bool = False
 
+    # Commercial launch gates: the pilot supports reviewed free adoption/rehoming.
+    enable_animal_commercial_listings: bool = False
+    enable_market_orders: bool = False
+    manual_listing_review: bool = False
+    manual_content_review: bool = False
     enable_telegram: bool = False
     enable_glass: bool = True
     admin_bootstrap_token: str = ""
@@ -126,9 +132,7 @@ class Settings(BaseSettings):
     @property
     def stars_enabled(self) -> bool:
         """Telegram Stars are usable when enabled and a bot token exists."""
-        return (self.telegram_stars_enabled or self.payment_provider == "telegram_stars") and bool(
-            self.telegram_bot_token
-        )
+        return self.telegram_stars_enabled and bool(self.telegram_bot_token)
 
     @property
     def cookie_name(self) -> str:
@@ -147,10 +151,19 @@ class Settings(BaseSettings):
             problems.append("SESSION_SECRET must be a strong value (>=32 chars)")
         if len(self.secret_pepper) < 32 or self.secret_pepper.startswith("dev-only"):
             problems.append("SECRET_PEPPER must be a strong value (>=32 chars)")
+        if self.session_secret == self.secret_pepper:
+            problems.append("SESSION_SECRET and SECRET_PEPPER must be independent")
+        for field in ("app_base_url", "api_base_url", "public_api_url", "media_public_base_url"):
+            value = getattr(self, field)
+            parsed = urlparse(value)
+            if parsed.scheme != "https" or not parsed.hostname or "<" in value or ">" in value:
+                problems.append(f"{field.upper()} must be a real HTTPS origin")
+        if self.crypto_payment_enabled:
+            problems.append("CRYPTO_PAYMENT_ENABLED must be false for production launch")
         if not self.cookie_secure:
             problems.append("COOKIE_SECURE must be true in production")
-        if self.payment_provider == "fake":
-            problems.append("PAYMENT_PROVIDER=fake is not allowed in production")
+        if self.payment_provider != "telegram_stars":
+            problems.append("PAYMENT_PROVIDER must be telegram_stars for production launch")
         if self.payment_provider == "robokassa" and not (
             self.robokassa_merchant_login and self.robokassa_password1 and self.robokassa_password2
         ):
@@ -160,16 +173,22 @@ class Settings(BaseSettings):
             )
         if self.payment_provider == "telegram_stars" and not self.telegram_bot_token:
             problems.append("TELEGRAM_BOT_TOKEN is required for Telegram Stars")
-        if self.enable_telegram and (
-            not self.telegram_bot_token or not self.telegram_webhook_secret
+        if self.enable_telegram and not self.telegram_bot_token:
+            problems.append("TELEGRAM_BOT_TOKEN is required")
+        if self.enable_telegram and not re.fullmatch(
+            r"[A-Za-z0-9_-]{32,256}", self.telegram_webhook_secret
         ):
-            problems.append("TELEGRAM_BOT_TOKEN and TELEGRAM_WEBHOOK_SECRET are required")
+            problems.append("TELEGRAM_WEBHOOK_SECRET must be 32-256 URL-safe characters")
         if self.cookie_secure and self.cookie_domain:
             problems.append("COOKIE_DOMAIN must be empty when COOKIE_SECURE=true (__Host- cookies)")
-        if not self.metrics_token or self.metrics_token == "dev-metrics-token":
+        if len(self.metrics_token) < 32 or self.metrics_token == "dev-metrics-token":
             problems.append("METRICS_TOKEN must be a strong non-default value")
         if "zooffer_dev_password" in self.database_url:
             problems.append("DATABASE_URL uses the development password")
+        if "zooffer_dev_redis" in self.redis_url:
+            problems.append("REDIS_URL uses the development password")
+        if self.admin_bootstrap_token and len(self.admin_bootstrap_token) < 32:
+            problems.append("ADMIN_BOOTSTRAP_TOKEN must be at least 32 characters")
         if problems:
             raise ValueError("Invalid production configuration: " + "; ".join(problems))
         return self

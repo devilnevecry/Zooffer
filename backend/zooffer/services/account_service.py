@@ -4,18 +4,20 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from zooffer.core.enums import ListingStatus, UserStatus
 from zooffer.core.errors import ValidationAppError
 from zooffer.core.utils import utcnow
 from zooffer.db.models import (
+    AccountLinkToken,
     Animal,
     AnimalDocument,
     AnimalPhoto,
     AuditLog,
     AuthIdentity,
+    AuthToken,
     Block,
     Consent,
     Conversation,
@@ -25,6 +27,7 @@ from zooffer.db.models import (
     Listing,
     Match,
     Message,
+    MfaFactor,
     Notification,
     Profile,
     Subscription,
@@ -33,9 +36,10 @@ from zooffer.db.models import (
     TelegramChat,
     User,
     UserPrivateData,
+    UserSession,
 )
 from zooffer.services import auth_service
-from zooffer.services.listing_service import display_name
+from zooffer.services.listing_service import display_name, listing_visibility_filters
 from zooffer.services.media import media_url, thumb_key_for
 
 
@@ -85,7 +89,15 @@ async def export_user_data(db: AsyncSession, user: User) -> dict[str, Any]:
     favorites = list((await db.scalars(select(Favorite).where(Favorite.user_id == user.id))).all())
     favorite_listings = []
     for favorite in favorites:
-        listing = await db.get(Listing, favorite.listing_id)
+        listing = await db.scalar(
+            select(Listing)
+            .join(User, User.id == Listing.owner_id)
+            .where(
+                Listing.id == favorite.listing_id,
+                *listing_visibility_filters(utcnow()),
+                User.status == UserStatus.ACTIVE.value,
+            )
+        )
         if listing is None:
             continue
         favorite_listings.append(
@@ -158,7 +170,7 @@ async def export_user_data(db: AsyncSession, user: User) -> dict[str, Any]:
                 "counterpart_display_name": display_name(other_profile),
                 "messages": [
                     {
-                        "body": message.body,
+                        "body": message.body if message.deleted_at is None else "",
                         "mine": message.sender_id == user.id,
                         "created_at": _iso(message.created_at),
                         "edited_at": _iso(message.edited_at),
@@ -303,9 +315,24 @@ async def delete_account(db: AsyncSession, user: User, confirmation: str) -> Non
             "Введите слово УДАЛИТЬ, чтобы подтвердить удаление аккаунта",
             code="confirmation_failed",
         )
+    # Serialize delete against auth/token operations and commit the entire state
+    # transition together: never leave an active account with only sessions revoked.
+    locked = await db.scalar(
+        select(User)
+        .where(User.id == user.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if locked is None or locked.status != UserStatus.ACTIVE:
+        raise ValidationAppError("Аккаунт недоступен", code="account_inactive")
+    user = locked
     now = utcnow()
-
-    await auth_service.revoke_all_sessions(db, user.id, "account_deleted")
+    await auth_service.revoke_all_sessions(db, user.id, "account_deleted", commit=False)
+    await db.execute(
+        update(UserSession)
+        .where(UserSession.user_id == user.id)
+        .values(ip_hash=None, user_agent=None, device_label=None, mfa_verified_at=None)
+    )
 
     profile = await db.get(Profile, user.id)
     if profile:
@@ -324,8 +351,34 @@ async def delete_account(db: AsyncSession, user: User, confirmation: str) -> Non
         private.telegram_username_encrypted = None
 
     await db.execute(delete(Credential).where(Credential.user_id == user.id))
+    await db.execute(delete(MfaFactor).where(MfaFactor.user_id == user.id))
+    await db.execute(delete(AccountLinkToken).where(AccountLinkToken.user_id == user.id))
+    # Consumed, short-lived Telegram proof hashes are not credentials. Retain
+    # only until their signature replay window ends so a deleted account cannot
+    # immediately be recreated by replaying the same proof. Expired markers
+    # are cleaned on subsequent Telegram authentication.
+    await db.execute(
+        delete(AuthToken).where(
+            AuthToken.user_id == user.id,
+            or_(AuthToken.purpose != "telegram_replay", AuthToken.expires_at <= now),
+        )
+    )
     await db.execute(delete(AuthIdentity).where(AuthIdentity.user_id == user.id))
     await db.execute(delete(TelegramChat).where(TelegramChat.user_id == user.id))
+    await db.execute(delete(Notification).where(Notification.user_id == user.id))
+    await db.execute(delete(Favorite).where(Favorite.user_id == user.id))
+    await db.execute(
+        update(Conversation)
+        .where(
+            Conversation.id.in_(
+                select(ConversationParticipant.conversation_id).where(
+                    ConversationParticipant.user_id == user.id
+                )
+            ),
+            Conversation.closed_at.is_(None),
+        )
+        .values(closed_at=now)
+    )
     await db.execute(
         delete(Block).where(or_(Block.blocker_id == user.id, Block.blocked_id == user.id))
     )
@@ -349,6 +402,10 @@ async def delete_account(db: AsyncSession, user: User, confirmation: str) -> Non
 
     user.status = UserStatus.DELETED.value
     user.deleted_at = now
+    user.mfa_enabled = False
+    user.onboarding_completed_at = None
+    user.email_verified_at = None
+    user.last_active_at = None
     db.add(
         AuditLog(
             actor_id=None,

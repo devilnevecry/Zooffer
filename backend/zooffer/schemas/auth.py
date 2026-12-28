@@ -18,6 +18,7 @@ class RegisterRequest(BaseModel):
     city_id: int | None = None
     accepted_terms: bool
     accepted_privacy: bool
+    confirm_adult: bool = False
     marketing_opt_in: bool = False
     invite_code: str | None = Field(default=None, max_length=32)
 
@@ -55,13 +56,13 @@ class LoginRequest(BaseModel):
 class TelegramLoginRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    id: int
-    first_name: str = ""
-    last_name: str = ""
-    username: str = ""
-    photo_url: str = ""
-    auth_date: int
-    hash: str
+    id: int = Field(gt=0, le=2**63 - 1)
+    first_name: str = Field(default="", max_length=256)
+    last_name: str = Field(default="", max_length=256)
+    username: str = Field(default="", max_length=64)
+    photo_url: str = Field(default="", max_length=2048)
+    auth_date: int = Field(gt=0)
+    hash: str = Field(min_length=64, max_length=64)
 
 
 class MiniAppAuthRequest(BaseModel):
@@ -85,6 +86,8 @@ class UserSelfView(BaseModel):
     city_id: int | None
     onboarding_completed: bool
     mfa_enabled: bool
+    mfa_required: bool = False
+    mfa_verified: bool = False
     created_at: datetime
 
 
@@ -136,6 +139,9 @@ class ProfileUpdateRequest(BaseModel):
     first_name: str = Field(min_length=1, max_length=40)
     last_name: str | None = Field(default=None, max_length=40)
     city_id: int | None = None
+    accepted_terms: bool | None = None
+    accepted_privacy: bool | None = None
+    confirm_adult: bool | None = None
 
     @field_validator("first_name")
     @classmethod

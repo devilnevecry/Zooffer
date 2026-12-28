@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
-from zooffer.api.deps import CurrentAuth, DbSession
+from zooffer.api.deps import CurrentAuth, DbSession, permission_required
 from zooffer.schemas.market import (
     CartAddRequest,
     CartItemView,
@@ -22,6 +23,7 @@ from zooffer.schemas.market import (
     ShopOwnerView,
 )
 from zooffer.services import market_service
+from zooffer.services.auth_service import AuthContext
 
 router = APIRouter(prefix="/market", tags=["market"])
 
@@ -35,7 +37,9 @@ async def create_shop(payload: ShopCreateRequest, auth: CurrentAuth, db: DbSessi
 
 @router.get("/shops")
 async def list_shops(
-    db: DbSession, city_id: int | None = Query(default=None), limit: int = Query(default=50, le=200)
+    db: DbSession,
+    city_id: int | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
 ) -> ShopListResponse:
     shops = await market_service.list_shops(db, city_id=city_id, limit=limit)
     items = [PublicShopView(**await market_service.shop_to_public(db, s)) for s in shops]
@@ -49,7 +53,11 @@ async def get_shop(public_id: uuid.UUID, db: DbSession) -> PublicShopView:
 
 
 @router.post("/shops/{public_id}/verify")
-async def verify_shop(public_id: uuid.UUID, auth: CurrentAuth, db: DbSession) -> dict:
+async def verify_shop(
+    public_id: uuid.UUID,
+    auth: Annotated[AuthContext, Depends(permission_required("partners:write"))],
+    db: DbSession,
+) -> dict:
     user = auth.user
     shop = await market_service.verify_shop(db, user, public_id)
     return await _shop_owner_payload(db, shop)
@@ -66,7 +74,7 @@ async def create_product(payload: ProductCreateRequest, auth: CurrentAuth, db: D
 async def list_products(
     db: DbSession,
     shop_public_id: uuid.UUID | None = None,
-    limit: int = Query(default=50, le=200),
+    limit: int = Query(default=50, ge=1, le=200),
 ) -> ProductListResponse:
     products = await market_service.list_products(db, shop_public_id=shop_public_id, limit=limit)
     items = [PublicProductView(**await market_service.product_to_public(db, p)) for p in products]

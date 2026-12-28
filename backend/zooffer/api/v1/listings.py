@@ -104,7 +104,9 @@ async def pause_listing(public_id: uuid.UUID, auth: CurrentAuth, db: DbSession) 
 
 
 @router.post("/{public_id}/renew", response_model=ListingOwnerView)
-async def renew_listing(public_id: uuid.UUID, auth: CurrentAuth, db: DbSession) -> ListingOwnerView:
+async def renew_listing(
+    public_id: uuid.UUID, payload: PublishRequest, auth: CurrentAuth, db: DbSession
+) -> ListingOwnerView:
     return await _owner_view(db, await listing_service.renew_listing(db, auth.user, public_id))
 
 

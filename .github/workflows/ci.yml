@@ -142,7 +142,6 @@ jobs:
     name: Dependency audit (Python advisory)
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
 
@@ -158,14 +157,24 @@ jobs:
           python -m pip install -e "backend[dev]"
           python -m pip install pip-audit==2.7.3
 
-      - name: pip-audit
-        run: pip-audit --progress-spinner off
+      - name: Collect advisory evidence and enforce reviewed exceptions
+        run: |
+          rc=0
+          pip-audit --progress-spinner off --format json --output python-audit.json || rc=$?
+          test "$rc" -le 1
+          python scripts/check_python_audit.py python-audit.json
+      - name: Store unmodified advisory evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: python-advisory-report
+          path: python-audit.json
+          if-no-files-found: error
 
   audit-web:
     name: Dependency audit (web advisory)
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
 
@@ -177,4 +186,14 @@ jobs:
 
       - name: npm audit
         working-directory: web
-        run: npm audit --audit-level=high
+        run: npm audit --audit-level=low
+
+
+  operations:
+    name: Non-root container and database restore drill
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Disposable single-host deployment checks
+        run: bash scripts/ci_ops.sh

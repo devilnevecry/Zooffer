@@ -126,19 +126,23 @@ def verify_telegram_login(
         raise TelegramAuthError("telegram login is not configured")
     fields = {k: str(v) for k, v in payload.items() if v is not None}
     received_hash = fields.pop("hash", "")
-    if not received_hash:
-        raise TelegramAuthError("missing hash")
+    if len(received_hash) != 64 or any(c not in "0123456789abcdef" for c in received_hash):
+        raise TelegramAuthError("missing or invalid hash")
     secret_key = hashlib.sha256(bot_token.encode("utf-8")).digest()
     expected = hmac.new(
         secret_key, _data_check_string(fields).encode("utf-8"), hashlib.sha256
     ).hexdigest()
     if not hmac.compare_digest(expected, received_hash):
         raise TelegramAuthError("invalid signature")
-    auth_date = int(fields.get("auth_date", "0"))
+    try:
+        auth_date = int(fields.get("auth_date", "0"))
+        telegram_id = int(fields.get("id", "0"))
+    except ValueError as exc:
+        raise TelegramAuthError("malformed authentication fields") from exc
     current = int(time.time()) if now is None else now
-    if auth_date <= 0 or abs(current - auth_date) > max_age_seconds:
+    if auth_date <= 0 or auth_date < current - max_age_seconds or auth_date > current + 30:
         raise TelegramAuthError("stale authentication data")
-    if not fields.get("id", "").isdigit():
+    if not 0 < telegram_id <= 2**63 - 1:
         raise TelegramAuthError("invalid telegram id")
     return fields
 
@@ -151,24 +155,43 @@ def verify_telegram_init_data(
         raise TelegramAuthError("telegram mini app is not configured")
     from urllib.parse import parse_qsl
 
-    pairs = dict(parse_qsl(init_data, keep_blank_values=True, strict_parsing=False))
+    if len(init_data.encode("utf-8")) > 8192:
+        raise TelegramAuthError("authentication data too large")
+    try:
+        values = parse_qsl(
+            init_data, keep_blank_values=True, strict_parsing=True, max_num_fields=32
+        )
+    except ValueError as exc:
+        raise TelegramAuthError("malformed authentication data") from exc
+    pairs = dict(values)
+    if len(pairs) != len(values):
+        raise TelegramAuthError("duplicate authentication fields")
     received_hash = pairs.pop("hash", "")
-    if not received_hash:
-        raise TelegramAuthError("missing hash")
+    if len(received_hash) != 64 or any(c not in "0123456789abcdef" for c in received_hash):
+        raise TelegramAuthError("missing or invalid hash")
     secret_key = hmac.new(b"WebAppData", bot_token.encode("utf-8"), hashlib.sha256).digest()
     expected = hmac.new(
         secret_key, _data_check_string(pairs).encode("utf-8"), hashlib.sha256
     ).hexdigest()
     if not hmac.compare_digest(expected, received_hash):
         raise TelegramAuthError("invalid signature")
-    auth_date = int(pairs.get("auth_date", "0"))
+    try:
+        auth_date = int(pairs.get("auth_date", "0"))
+    except ValueError as exc:
+        raise TelegramAuthError("malformed authentication date") from exc
     current = int(time.time()) if now is None else now
-    if auth_date <= 0 or abs(current - auth_date) > max_age_seconds:
+    if auth_date <= 0 or auth_date < current - max_age_seconds or auth_date > current + 30:
         raise TelegramAuthError("stale authentication data")
     try:
         user = json.loads(pairs.get("user", "{}"))
     except json.JSONDecodeError as exc:
         raise TelegramAuthError("invalid user payload") from exc
-    if not isinstance(user, dict) or not str(user.get("id", "")).isdigit():
+    if not isinstance(user, dict):
+        raise TelegramAuthError("invalid telegram user")
+    try:
+        telegram_id = int(str(user.get("id", "")))
+    except ValueError as exc:
+        raise TelegramAuthError("invalid telegram user") from exc
+    if not 0 < telegram_id <= 2**63 - 1:
         raise TelegramAuthError("invalid telegram user")
     return {"user": user, "auth_date": auth_date, "query_id": pairs.get("query_id")}

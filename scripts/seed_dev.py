@@ -772,6 +772,7 @@ async def _get_or_create_user(db, spec: dict[str, str], city_id: int) -> User:  
         city_id=city_id,
         accepted_terms=True,
         accepted_privacy=True,
+        confirm_adult=True,
         marketing_opt_in=False,
         channel="seed",
     )

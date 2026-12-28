@@ -31,7 +31,12 @@ from zooffer.schemas.messaging import (
     MessageView,
     PublicCounterpartyView,
 )
-from zooffer.services.listing_service import PUBLISHED, decode_cursor, display_name, encode_cursor
+from zooffer.services.listing_service import (
+    decode_cursor,
+    display_name,
+    encode_cursor,
+    listing_visibility_filters,
+)
 from zooffer.services.media import media_url, thumb_key_for
 
 MAX_MESSAGE_LENGTH = 4000
@@ -279,6 +284,11 @@ async def mark_read(
     return await _summary(db, conversation, participant)
 
 
+async def lock_user_pair(db: AsyncSession, a: UUID, b: UUID) -> None:
+    """Shared sorted lock for swipes, inquiry, messages and independent blocks."""
+    await db.scalars(select(User.id).where(User.id.in_([a, b])).order_by(User.id).with_for_update())
+
+
 async def _notify(
     db: AsyncSession,
     user_id: UUID,
@@ -312,6 +322,10 @@ async def send_message(
     counterpart_id = await _counterpart_id(db, conversation.id, user.id)
     if counterpart_id is None:
         raise ConflictError("Диалог повреждён", code="conversation_invalid")
+    await lock_user_pair(db, user.id, counterpart_id)
+    other = await db.scalar(select(User.status).where(User.id == counterpart_id))
+    if other != "active":
+        raise ForbiddenError("Диалог недоступен", code="counterpart_inactive")
     if await _blocked_between(db, user.id, counterpart_id):
         raise ForbiddenError("Диалог недоступен", code="blocked")
 
@@ -365,12 +379,21 @@ async def start_inquiry(
     message: str | None = None,
 ) -> ConversationDetailView:
     listing = await db.scalar(
-        select(Listing).where(Listing.public_id == listing_public_id, Listing.status == PUBLISHED)
+        select(Listing)
+        .join(Animal, Animal.id == Listing.animal_id)
+        .join(User, User.id == Listing.owner_id)
+        .where(
+            Listing.public_id == listing_public_id,
+            *listing_visibility_filters(utcnow()),
+            Animal.archived_at.is_(None),
+            User.status == "active",
+        )
     )
     if listing is None:
         raise NotFoundError("Объявление не найдено", code="listing_not_found")
     if listing.owner_id == user.id:
         raise ValidationAppError("Нельзя написать по собственному объявлению", code="own_listing")
+    await lock_user_pair(db, user.id, listing.owner_id)
     if await _blocked_between(db, user.id, listing.owner_id):
         raise ForbiddenError("Действие недоступно", code="blocked")
 
@@ -439,7 +462,14 @@ async def block_counterpart(db: AsyncSession, user: User, conversation_public_id
     counterpart_id = await _counterpart_id(db, conversation.id, user.id)
     if counterpart_id is None:
         raise NotFoundError("Пользователь не найден", code="counterpart_not_found")
-    if not await _blocked_between(db, user.id, counterpart_id):
+    await lock_user_pair(db, user.id, counterpart_id)
+    own = await db.scalar(
+        select(Block.id).where(
+            Block.blocker_id == user.id,
+            Block.blocked_id == counterpart_id,
+        )
+    )
+    if own is None:
         db.add(Block(id=uuid4(), blocker_id=user.id, blocked_id=counterpart_id))
     await db.commit()
 
@@ -449,6 +479,7 @@ async def unblock_counterpart(db: AsyncSession, user: User, conversation_public_
     counterpart_id = await _counterpart_id(db, conversation.id, user.id)
     if counterpart_id is None:
         raise NotFoundError("Пользователь не найден", code="counterpart_not_found")
+    await lock_user_pair(db, user.id, counterpart_id)
     await db.execute(
         delete(Block).where(Block.blocker_id == user.id, Block.blocked_id == counterpart_id)
     )

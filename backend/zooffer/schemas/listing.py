@@ -65,6 +65,17 @@ class AnimalUpdateRequest(BaseModel):
     health_notes: str | None = Field(default=None, max_length=2000)
     description: str | None = Field(default=None, max_length=4000)
 
+    @model_validator(mode="after")
+    def valid_update(self) -> AnimalUpdateRequest:
+        for field in ("name", "sex", "size", "has_pedigree"):
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"{field}: значение обязательно")
+        if self.name is not None and not normalize_whitespace(self.name):
+            raise ValueError("Укажите имя животного")
+        if self.birth_date and self.birth_date > date.today():
+            raise ValueError("Дата рождения не может быть в будущем")
+        return self
+
 
 class AnimalOwnerView(BaseModel):
     public_id: UUID
@@ -124,6 +135,15 @@ class ListingUpdateRequest(BaseModel):
     negotiable: bool | None = None
     city_id: int | None = None
     region_id: int | None = None
+
+    @model_validator(mode="after")
+    def valid_update(self) -> ListingUpdateRequest:
+        for field in ("title", "description", "negotiable"):
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"{field}: значение обязательно")
+        if self.title is not None and len(normalize_whitespace(self.title)) < 5:
+            raise ValueError("Слишком короткий заголовок")
+        return self
 
 
 class PublishRequest(BaseModel):

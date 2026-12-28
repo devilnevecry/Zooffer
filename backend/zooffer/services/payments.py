@@ -615,10 +615,10 @@ class TelegramStarsProvider:
                 response = await client.post("/createInvoiceLink", json=body)
             response.raise_for_status()
             data = response.json()
-        except httpx.HTTPError as exc:
+        except (httpx.HTTPError, ValueError):
             raise PaymentProviderError(
                 "Telegram rejected the Stars invoice", code="stars_invoice_failed"
-            ) from exc
+            ) from None
         if not data.get("ok") or not data.get("result"):
             raise PaymentProviderError(
                 "Telegram rejected the Stars invoice", code="stars_invoice_failed"
@@ -675,10 +675,10 @@ class TelegramStarsProvider:
             async with self._client() as client:
                 response = await client.post("/refundStarPayment", json=body)
             data = response.json()
-        except httpx.HTTPError as exc:
+        except (httpx.HTTPError, ValueError):
             raise PaymentProviderError(
                 "Telegram rejected the Stars refund", code="stars_refund_failed"
-            ) from exc
+            ) from None
         if not data.get("ok"):
             raise PaymentProviderError(
                 "Telegram rejected the Stars refund", code="stars_refund_failed"

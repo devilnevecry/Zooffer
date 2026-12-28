@@ -1,112 +1,53 @@
 # Payments
 
-Status: fake provider `VERIFIED` end-to-end; Telegram Stars implemented (bot + Mini App invoice
-flow, pre-checkout validation, idempotent activation, refund); **crypto wallet payments added** as
-an additional path (`CRYPTO_PAYMENT_ENABLED` + wallet/asset/network); Robokassa adapter implemented
-against the documented redirect/signature API; YooKassa adapter `IMPLEMENTED-UNVERIFIED`.
+Current launch behavior and verification gates are authoritative in [LAUNCH_READINESS.md](LAUNCH_READINESS.md).
 
-## Architecture
+Telegram Stars is the exclusive digital payment method in Telegram. Production purchase is
+disabled until the owner explicitly enables TELEGRAM_STARS_ENABLED and approves real prices.
+Legacy web providers remain development/optional adapter code; crypto/TON wallet bot callbacks
+are rejected and cannot create orders. Do not enable or advertise alternate payment methods
+within Telegram.
 
-```text
-client ──POST /billing/orders──▶ billing_service.create_order
-                                      │ server-priced plan
-                                      ▼
-                               PaymentProvider.create_payment
-                                      │
-             ┌────────────────────────┴────────────────────────┐
-             ▼                                                 ▼
-   FakePaymentProvider (dev/test)                    YooKassaProvider (live)
-   signed local webhook                               redirect + unsigned notification
-             │                                                 │
-             └──────────────▶ POST /billing/webhooks/{provider} ◀┘
-                                      │
-                          verify signature / re-fetch
-                                      ▼
-                        idempotent PaymentEvent insert
-                                      ▼
-                     order state + subscription + notification
-```
+## Current Stars state machine
 
-Telegram Stars flow:
+1. Server creates a UUID order for a linked Telegram account, with immutable XTR amount
+   and duration. Same-account concurrent order requests serialise; one open order.
+2. Pre-checkout validates linked payer, reserved query, XTR, amount, expiry and current
+   launch gate. A second distinct checkout for the same order is rejected.
+3. Only an authenticated successful_payment receipt changes pending -> paid. The charge
+   and payment-event uniqueness constraints deduplicate retries; a transaction records order,
+   subscription and audit together. A rejected receipt is recorded for operator follow-up.
+4. A signed Telegram webhook secret header is checked before parsing. Payment receipts and
+   precheckout bypass UI throttles; completed updates are committed only after dispatch.
+5. Manual renewal of an identical plan extends the existing period. Plan switching is blocked
+   during a paid period in the Stars pilot; no double credit or recurring charge.
+6. Refund: MFA superadmin creates a durable pending request before the Bot API call.
+   An uncertain outcome must be reconciled; never blindly retry. A verified refund receipt
+   settles idempotently, with other valid Stars periods retained. Legacy duration records
+   require operator review. Reconcile reports separate kopecks and Stars.
+7. The purchase gate can be turned off while previously paid receipts/refunds still settle.
 
-```text
-bot /buy | buy:<plan> ─▶ prepare_stars_order ─▶ sendInvoice (XTR)
-        │                                                   │
-        ▼                                                   ▼
-pre_checkout_query ─▶ validate_stars_precheckout      createInvoiceLink (Mini App)
-        │                                                   │
-successful_payment ─▶ confirm_stars_payment ─▶ _activate_subscription
-```
+## API
 
-Crypto wallet flow (additional path, provider `crypto`):
+- `GET /api/v1/public/plans` lists server-owned approved/unapproved plans.
+- `POST /api/v1/billing/stars/invoice` creates a Stars invoice link for a linked account;
+  opens inside Telegram, not a redirect to an external provider.
+- `GET /api/v1/billing/subscription`, `POST /api/v1/billing/cancel` read/cancel manual extension.
+- `GET /api/v1/billing/orders`, `GET /api/v1/billing/orders/{id}` are owner scoped.
+- `GET /api/v1/admin/payments`, `GET /api/v1/admin/payments/{id}` require staff MFA.
+- `POST /api/v1/admin/payments/{id}/refund` requires superadmin MFA.
+- `GET /api/v1/admin/payments-reconcile` includes pending refunds, receipts requiring review
+  and separate XTR/RUB refund totals.
 
-```text
-bot buy:buycrypto:<plan> ─▶ prepare_crypto_order ─▶ PaymentIntent (wallet address)
-        │                                                   │
-        ▼                                                   ▼
-create order (provider=crypto, status=pending)   admin POST /admin/payments/{id}/confirm
-        │                                                   │
-        └──▶ owner pays crypto to wallet ─▶ confirm_crypto_payment ─▶ _activate_subscription
-```
+Real provider requests require owner credentials and staging approval.
+The fake provider and optional web adapters are preserved for explicit local testing only;
+no production demo confirmation. Payment behavior is documented against
+[Telegram Stars](https://core.telegram.org/bots/payments-stars) and [Bot API](https://core.telegram.org/bots/api#payments).
 
-## Plan and order rules
+## Historical non-Stars adapter notes
 
-- Plans live in the `plans` table; prices are integer kopecks and are **never** accepted from a
-  client. `is_placeholder_price` marks pre-launch prices.
-- An order is reused for 15 minutes when the same user requests the same plan and a payable order
-  with a confirmation URL exists. This prevents duplicate orders from double clicks.
-- Orders expire after 30 minutes (`expires_at`).
-- A free plan cannot be purchased; production rejects placeholder prices.
-- The fake provider is selectable only when `ENVIRONMENT` is `dev` or `test`.
-
-## State machine
-
-| From | Event | To | Side effect |
-|---|---|---|---|
-| created/pending | pending notification | pending | — |
-| created/pending | verified success | paid | `paid_at`, subscription activate/extend/upgrade, audit, notification |
-| created/pending | cancel/fail | canceled/failed | — |
-| paid | refund | refunded | refund row, entitlement revoked immediately, notification |
-| any | duplicate `provider_event_id` | unchanged | returns `duplicate` |
-
-Order statuses: `created`, `pending`, `paid`, `failed`, `canceled`, `refunded`.
-Subscription statuses: `pending`, `active`, `past_due`, `canceled`, `expired`.
-
-## Subscription timing
-
-- First purchase: period starts now and ends `now + period_days`.
-- Renewal of the **same** plan while active: the new period is appended to
-  `max(now, current_period_end)`, so paid days are preserved.
-- **Upgrade** to a strictly more expensive plan (by per-day rate): unused time on
-  the old plan is converted at the old daily rate and subtracted from the new
-  price (at least one billing unit is always charged). The new period is
-  `now + unused_old_time + new_period_days`, i.e. `15 + 30 = 45` days.
-- Abuse guards: only active subscriptions, only real upgrades, unused time capped
-  at one old period, at most one open order per user, and a unique index on
-  `subscriptions.user_id` guarantees a single subscription row.
-- Downgrade: no credit, the new period starts now.
-- Cancellation sets `cancel_at_period_end` and keeps access until the paid period ends.
-- Refund/revoke sets `current_period_end = now` and disables entitlements immediately.
-- There is no silent auto-renewal. A new payment is required for each period.
-
-## Endpoints
-
-| Method | Path | Purpose |
-|---|---|---|
-| GET | `/api/v1/public/plans` | Active plans with placeholder flag |
-| GET | `/api/v1/billing/subscription` | Current state, entitlements, quota, demo flag |
-| POST | `/api/v1/billing/cancel` | Disable renewal at period end |
-| GET | `/api/v1/billing/orders` | Own orders |
-| POST | `/api/v1/billing/orders` | Server-priced order or reused payable order |
-| GET | `/api/v1/billing/orders/{id}` | Own order only (foreign → 404) |
-| POST | `/api/v1/billing/orders/{id}/demo-confirm` | Dev/test only; goes through the signed webhook path |
-| POST | `/api/v1/billing/webhooks/{provider}` | Provider callback, rate-limited, 256 KiB cap |
-| GET | `/api/v1/admin/payments` | Admin order list |
-| GET | `/api/v1/admin/payments/{id}` | Order + provider events |
-| POST | `/api/v1/admin/payments/{id}/refund` | Superadmin refund + revoke |
-| GET | `/api/v1/admin/payments-reconcile` | Paid orders vs active subscriptions |
-| POST | `/api/v1/admin/users/{public_id}/entitlements` | Audited manual grant |
-| DELETE | `/api/v1/admin/users/{public_id}/entitlements/{code}` | Remove manual grant |
+The following adapters remain in the repository for legacy web integrations. They are not the
+commercial launch path. Their previous pricing/upgrade behavior does not define Stars settlement.
 
 ## Fake/demo flow
 
@@ -141,30 +82,5 @@ Important caveats:
   implemented.
 - `YOOKASSA_RETURN_URL` must point to the public checkout/return URL.
 
-## Telegram Stars
 
-Digital goods inside Telegram must use Stars (`XTR`) under current Telegram rules. The bot and Mini
-App therefore do **not** open a card checkout or an external payment link for the subscription, even
-when the website's YooKassa provider is live. `/buy` reports that online payment is unavailable until
-the Stars flow exists (B5); the Mini App's subscription screen disables purchase buttons and says
-the same. No fake purchase is offered.
-
-Stars invoices, `pre_checkout_query`, `successful_payment`, subscription invoice links and refunds
-require a real bot token and merchant setup. Telegram's policy on external payment links for digital
-goods must be re-checked against the current rules before adding any Stars flow; the current build
-deliberately avoids that route.
-
-## Admin controls
-
-- View orders and raw provider events, including signature status and errors.
-- Refund a paid order (superadmin only). Entitlement is revoked immediately.
-- Manually grant an entitlement with an optional expiry; every action is audited.
-- Reconcile report: paid orders, active subscriptions, paid-without-subscription,
-  subscription-without-payment, refunded total.
-
-## Operational notes
-
-- Webhook requests are rate-limited per IP and capped at 256 KiB.
-- Payment events are deduplicated by `(provider, provider_event_id)` with a unique constraint.
-- Provider errors are logged without card data or secrets.
-- Configure a dead-letter/alerting path for repeated webhook failures before launch.
+See the current state machine above for Stars, not any historical blocker note.

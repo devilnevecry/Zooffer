@@ -116,7 +116,7 @@ async def _start_or_resume(
     bot: Bot,
     config: BotConfig,
 ) -> None:
-    if user is not None:
+    if user is not None and await auth_service.is_onboarded(db, user):
         await state.clear()
         await services.link_telegram_chat(db, user, chat_id=message.chat.id)
         name = await services.public_name_for(db, user)
@@ -131,7 +131,7 @@ async def _start_or_resume(
             suggested = None
     await state.set_state(Onboarding.consent)
     await state.update_data(suggested_name=suggested)
-    await message.answer(texts.consent_text(), reply_markup=consent_keyboard())
+    await message.answer(texts.consent_text(), reply_markup=consent_keyboard(config.public_url))
 
 
 @router.message(CommandStart())
@@ -146,6 +146,8 @@ async def cmd_start(
     config: BotConfig,
 ) -> None:
     payload = (command.args or "").strip()
+    if user is not None and not await auth_service.is_onboarded(db, user):
+        user = None
     if payload.startswith("link_"):
         await state.clear()
         if user is not None:
@@ -274,6 +276,12 @@ async def onboarding_consent(callback: CallbackQuery, state: FSMContext) -> None
         return
     data = await state.get_data()
     suggested = data.get("suggested_name")
+    await state.update_data(
+        consent_explicit=True,
+        consent_terms_version=auth_service.TERMS_VERSION,
+        consent_privacy_version=auth_service.PRIVACY_VERSION,
+        consent_adult_version=auth_service.CONSENT_VERSION,
+    )
     await state.set_state(Onboarding.name)
     await safe_callback_answer(callback)
     if callback.message:
@@ -293,6 +301,16 @@ async def _create_account_from_name(
     config: BotConfig,
     name: str,
 ) -> None:
+    data = await state.get_data()
+    if (
+        data.get("consent_explicit") is not True
+        or data.get("consent_terms_version") != auth_service.TERMS_VERSION
+        or data.get("consent_privacy_version") != auth_service.PRIVACY_VERSION
+        or data.get("consent_adult_version") != auth_service.CONSENT_VERSION
+    ):
+        await state.set_state(Onboarding.consent)
+        await message.answer(texts.consent_text(), reply_markup=consent_keyboard(config.public_url))
+        return
     try:
         cleaned = validate_display_name(name)
     except ValueError:
@@ -305,6 +323,7 @@ async def _create_account_from_name(
             public_first_name=cleaned,
             accepted_terms=True,
             accepted_privacy=True,
+            confirm_adult=True,
             channel="telegram",
         )
     except AppError as exc:

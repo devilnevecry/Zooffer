@@ -322,7 +322,11 @@ async def test_admin_confirm_crypto_order(client: AsyncClient, db) -> None:
 
     setup = await client.post("/api/v1/auth/mfa/setup")
     secret = setup.json()["secret"]
-    await client.post("/api/v1/auth/mfa/confirm", json={"code": pyotp.TOTP(secret).now()})
+    mfa_confirm = await client.post(
+        "/api/v1/auth/mfa/confirm", json={"code": pyotp.TOTP(secret).now()}
+    )
+    if mfa_confirm.status_code == 200 and mfa_confirm.json().get("csrf_token"):
+        client.headers["X-CSRF-Token"] = mfa_confirm.json()["csrf_token"]
     me = await client.get("/api/v1/auth/me")
     await _set_role(db, me.json()["user"]["public_id"], "superadmin")
 
@@ -347,6 +351,7 @@ async def test_admin_payment_detail_refund_grant_and_reconcile(client: AsyncClie
         "/api/v1/auth/mfa/confirm", json={"code": pyotp.TOTP(secret).now()}
     )
     assert confirmed.status_code == 200
+    client.headers["X-CSRF-Token"] = confirmed.json()["csrf_token"]
     me = await client.get("/api/v1/auth/me")
     await _set_role(db, me.json()["user"]["public_id"], "superadmin")
 
@@ -426,3 +431,242 @@ async def test_demo_confirm_requires_fake_mode_and_ownership(
     denied = await client.post(f"/api/v1/billing/orders/{order['public_id']}/demo-confirm")
     assert denied.status_code == 404
     assert denied.json()["error"]["code"] == "demo_payment_unavailable"
+
+
+async def _stars_account(db, *, telegram_id: str) -> User:
+    from zooffer.db.models import AuthIdentity
+
+    user = User(id=uuid4(), public_id=uuid4(), status="active")
+    db.add(user)
+    await db.flush()
+    db.add(AuthIdentity(provider="telegram", provider_user_id=telegram_id, user_id=user.id))
+    await db.commit()
+    return user
+
+
+async def test_stars_owner_transaction_replay_and_charge_validation(db, monkeypatch) -> None:
+    from zooffer.core.errors import ValidationAppError
+    from zooffer.services import billing_service as billing
+
+    monkeypatch.setattr(settings, "telegram_stars_enabled", True)
+    buyer = await _stars_account(db, telegram_id="9001001")
+    stranger = await _stars_account(db, telegram_id="9001002")
+    plan = await _plan(db)
+    plan.stars_amount = 149
+    await db.commit()
+    order, _ = await billing.prepare_stars_order(db, buyer, plan.code)
+    payload = billing.stars_invoice_payload(order)
+    assert order.stars_amount == 149
+    other, _ = await billing.prepare_stars_order(db, stranger, plan.code)
+    other_payload = billing.stars_invoice_payload(other)
+    with pytest.raises(ValidationAppError, match="другому"):
+        await billing.validate_stars_precheckout(
+            db, payload=payload, total_amount=149, telegram_user_id=9001002, query_id="forged"
+        )
+    await db.rollback()
+    with pytest.raises(ValidationAppError, match="Сумма"):
+        await billing.validate_stars_precheckout(
+            db, payload=payload, total_amount=1, telegram_user_id=9001001, query_id="amount"
+        )
+    await db.rollback()
+    with pytest.raises(ValidationAppError, match="валюта"):
+        await billing.validate_stars_precheckout(
+            db,
+            payload=payload,
+            total_amount=149,
+            telegram_user_id=9001001,
+            query_id="currency",
+            currency="RUB",
+        )
+    await db.rollback()
+    await billing.validate_stars_precheckout(
+        db, payload=payload, total_amount=149, telegram_user_id=9001001, query_id="query-1"
+    )
+    await billing.validate_stars_precheckout(
+        db, payload=payload, total_amount=149, telegram_user_id=9001001, query_id="query-1"
+    )
+    with pytest.raises(ValidationAppError, match="уже начата"):
+        await billing.validate_stars_precheckout(
+            db, payload=payload, total_amount=149, telegram_user_id=9001001, query_id="query-2"
+        )
+    await db.rollback()
+    await billing.validate_stars_precheckout(
+        db, payload=other_payload, total_amount=149, telegram_user_id=9001002, query_id="query-3"
+    )
+    confirmed = await billing.confirm_stars_payment(
+        db, payload=payload, charge_id="test-charge-id", telegram_user_id=9001001, total_amount=149
+    )
+    assert confirmed.status == "paid"
+    period_end = await db.scalar(
+        select(Subscription.current_period_end).where(Subscription.user_id == confirmed.user_id)
+    )
+    await billing.confirm_stars_payment(
+        db, payload=payload, charge_id="test-charge-id", telegram_user_id=9001001, total_amount=149
+    )
+    assert period_end == await db.scalar(
+        select(Subscription.current_period_end).where(Subscription.user_id == confirmed.user_id)
+    )
+    with pytest.raises(ValidationAppError, match="другому"):
+        await billing.confirm_stars_payment(
+            db,
+            payload=payload,
+            charge_id="test-charge-id",
+            telegram_user_id=9001002,
+            total_amount=149,
+        )
+    await db.rollback()
+    with pytest.raises(ValidationAppError, match="уже использован"):
+        await billing.confirm_stars_payment(
+            db,
+            payload=other_payload,
+            charge_id="test-charge-id",
+            telegram_user_id=9001002,
+            total_amount=149,
+        )
+    await db.rollback()
+    assert await db.scalar(select(func.count()).select_from(Subscription)) == 1
+    assert await db.scalar(select(func.count()).select_from(PaymentEvent)) == 1
+
+
+async def test_stars_concurrent_prepare_and_settlement(db, engine, monkeypatch) -> None:
+    import asyncio
+
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from zooffer.services import billing_service as billing
+
+    monkeypatch.setattr(settings, "telegram_stars_enabled", True)
+    buyer = await _stars_account(db, telegram_id="9002001")
+    plan = await _plan(db)
+    plan.stars_amount = 149
+    await db.commit()
+    buyer_id, plan_code = buyer.id, plan.code
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+
+    async def create() -> str:
+        async with factory() as session:
+            user = await session.get(User, buyer_id)
+            assert user is not None
+            order, _ = await billing.prepare_stars_order(session, user, plan_code)
+            return billing.stars_invoice_payload(order)
+
+    payloads = await asyncio.gather(*(create() for _ in range(8)))
+    assert len(set(payloads)) == 1
+    payload = payloads[0]
+    await billing.validate_stars_precheckout(
+        db, payload=payload, total_amount=149, telegram_user_id=9002001, query_id="query"
+    )
+
+    async def settle() -> None:
+        async with factory() as session:
+            await billing.confirm_stars_payment(
+                session,
+                payload=payload,
+                charge_id="race-charge",
+                telegram_user_id=9002001,
+                total_amount=149,
+            )
+
+    await asyncio.gather(*(settle() for _ in range(8)))
+    assert await db.scalar(select(func.count()).select_from(PaymentOrder)) == 1
+    assert await db.scalar(select(func.count()).select_from(PaymentEvent)) == 1
+    assert await db.scalar(select(func.count()).select_from(Subscription)) == 1
+    sub = await db.scalar(select(Subscription))
+    assert sub is not None and sub.current_period_end and sub.current_period_start
+    assert (sub.current_period_end - sub.current_period_start).days == 30
+
+
+async def test_stars_refund_preserves_other_paid_renewal(db, monkeypatch) -> None:
+    from zooffer.services import billing_service as billing
+
+    monkeypatch.setattr(settings, "telegram_stars_enabled", True)
+    buyer = await _stars_account(db, telegram_id="9003001")
+    plan = await _plan(db)
+    plan.stars_amount = 149
+    await db.commit()
+    paid_ids = []
+    for number in (1, 2):
+        order, _ = await billing.prepare_stars_order(db, buyer, plan.code)
+        payload = billing.stars_invoice_payload(order)
+        await billing.validate_stars_precheckout(
+            db,
+            payload=payload,
+            total_amount=149,
+            telegram_user_id=9003001,
+            query_id=f"query-{number}",
+        )
+        await billing.confirm_stars_payment(
+            db,
+            payload=payload,
+            charge_id=f"refund-test-{number}",
+            telegram_user_id=9003001,
+            total_amount=149,
+        )
+        paid_ids.append(order.id)
+    sub = await db.scalar(select(Subscription))
+    assert sub is not None and sub.current_period_end is not None
+    assert sub.current_period_end > utcnow() + timedelta(days=59)
+    await billing.confirm_stars_refund(
+        db,
+        payload=f"stars:{paid_ids[0]}",
+        charge_id="refund-test-1",
+        total_amount=149,
+        currency="XTR",
+    )
+    assert sub.status == "active"
+    assert 29 <= (sub.current_period_end - utcnow()).days <= 30
+    before = sub.current_period_end
+    await billing.confirm_stars_refund(
+        db,
+        payload=f"stars:{paid_ids[0]}",
+        charge_id="refund-test-1",
+        total_amount=149,
+        currency="XTR",
+    )
+    assert sub.current_period_end == before
+    totals = await billing.reconcile(db)
+    assert totals["refunded_stars"] == 149
+    assert totals["refunded_kopecks"] == 0
+
+
+async def test_stars_provider_invoice_and_refund_mock_transport() -> None:
+    import json
+
+    import httpx
+
+    from zooffer.services.payments import TelegramStarsProvider
+
+    requests = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        requests.append((request.url.path.rsplit("/", 1)[-1], body))
+        if request.url.path.endswith("/createInvoiceLink"):
+            return httpx.Response(200, json={"ok": True, "result": "https://t.me/$fixture"})
+        if request.url.path.endswith("/refundStarPayment"):
+            return httpx.Response(200, json={"ok": True, "result": True})
+        raise AssertionError("Unexpected outbound method")
+
+    provider = TelegramStarsProvider(
+        bot_token="123456:TEST_TOKEN_FOR_UNIT_TESTS_ONLY",
+        transport=httpx.MockTransport(respond),
+    )
+    link = await provider.create_invoice_link(
+        title="Zooffer", description="Synthetic test", payload="stars:fixture", stars_amount=149
+    )
+    assert link == "https://t.me/$fixture"
+    assert requests[0][1]["currency"] == "XTR"
+    assert requests[0][1]["provider_token"] == ""
+    assert requests[0][1]["prices"] == [{"label": "Zooffer", "amount": 149}]
+    assert "subscription_period" not in requests[0][1]
+    result = await provider.refund(
+        "mock-charge-id", 149, "reviewed-refund", metadata={"telegram_user_id": 123456}
+    )
+    assert result == "stars-refund-mock-charge-id"
+    assert requests[1] == (
+        "refundStarPayment",
+        {
+            "user_id": 123456,
+            "telegram_payment_charge_id": "mock-charge-id",
+        },
+    )

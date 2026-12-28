@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
@@ -33,7 +33,7 @@ from zooffer.schemas.billing import (
     AdminReconcileView,
     AdminRefundRequest,
 )
-from zooffer.services import admin_service, billing_service
+from zooffer.services import admin_service, billing_service, content_review
 from zooffer.services.auth_service import AuthContext
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -74,6 +74,29 @@ async def moderate_listing(
 ) -> AdminListingView:
     return await admin_service.moderate_listing(
         db, auth.user, public_id, action=payload.action, reason=payload.reason
+    )
+
+
+@router.get("/content-reviews")
+async def content_reviews(
+    auth: ModerationReadAuth,
+    db: DbSession,
+    status: Literal["pending", "approved", "rejected"] = "pending",
+    limit: int = Query(default=100, ge=1, le=200),
+) -> dict:
+    return {"items": await content_review.list_reviews(db, status=status, limit=limit)}
+
+
+@router.post("/content-reviews/{target_type}/{target_public_id}")
+async def decide_content_review(
+    target_type: str,
+    target_public_id: UUID,
+    payload: ModerationDecisionRequest,
+    auth: ModerationWriteAuth,
+    db: DbSession,
+) -> dict:
+    return await content_review.decide(
+        db, auth.user, target_type, target_public_id, payload.action, payload.reason
     )
 
 

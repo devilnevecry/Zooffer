@@ -93,8 +93,14 @@ async def consume_quota(
     )
 
 
-async def restore_quota(db: AsyncSession, user_id: UUID, *, reason: str = "undo") -> None:
-    qdate: date = quota_date()
+async def restore_quota(
+    db: AsyncSession,
+    user_id: UUID,
+    *,
+    reason: str = "undo",
+    used_on: date | None = None,
+) -> None:
+    qdate: date = used_on or quota_date()
     row = await db.scalar(
         select(DailyQuotaUsage)
         .where(DailyQuotaUsage.user_id == user_id, DailyQuotaUsage.quota_date == qdate)
@@ -102,7 +108,7 @@ async def restore_quota(db: AsyncSession, user_id: UUID, *, reason: str = "undo"
     )
     if row is not None and row.used_count > 0:
         row.used_count -= 1
-    db.add(QuotaEvent(user_id=user_id, quota_date=qdate, delta=-1, reason=reason))
+        db.add(QuotaEvent(user_id=user_id, quota_date=qdate, delta=-1, reason=reason))
 
 
 async def has_undo_entitlement(db: AsyncSession, user_id: UUID) -> bool:

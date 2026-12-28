@@ -44,7 +44,7 @@ from zooffer.schemas.admin import (
     AdminUserView,
 )
 from zooffer.services import notification_service
-from zooffer.services.listing_service import display_name
+from zooffer.services.listing_service import _moderation_issues, display_name
 from zooffer.services.media import media_url, thumb_key_for
 
 SETTING_DEFAULTS: dict[str, Any] = {
@@ -250,6 +250,14 @@ async def moderate_listing(
         raise NotFoundError("Объявление не найдено", code="listing_not_found")
     listing, animal, profile, city, user = row
     if action == "approve":
+        issues = _moderation_issues(listing, animal)
+        if issues:
+            raise ValidationAppError(
+                "Исправьте нарушения перед публикацией: " + ", ".join(sorted(set(issues))),
+                code="moderation_issues",
+            )
+        if user.status != "active":
+            raise ValidationAppError("Аккаунт владельца недоступен", code="owner_inactive")
         if animal.archived_at is not None:
             raise ValidationAppError(
                 "Нельзя опубликовать архивное животное", code="animal_archived"

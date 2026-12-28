@@ -19,7 +19,9 @@ async def create_video(payload: VideoCreateRequest, auth: CurrentAuth, db: DbSes
 
 
 @router.get("")
-async def list_videos(db: DbSession, limit: int = Query(default=50, le=200)) -> VideoListResponse:
+async def list_videos(
+    db: DbSession, limit: int = Query(default=50, ge=1, le=200)
+) -> VideoListResponse:
     videos = await video_service.list_videos(db, limit=limit)
     items = [PublicVideoView(**await video_service.video_to_public(db, v)) for v in videos]
     return VideoListResponse(items=items, meta={"total": len(items)})

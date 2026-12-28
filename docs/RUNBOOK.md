@@ -63,30 +63,33 @@ Never edit an applied migration; add a new one.
 
 ## Backups and restore
 
-Production plan (not yet exercised because no host exists):
+Use the explicit maintenance script for the recommended single-host deployment:
 
-1. `pg_dump --format=custom --no-owner --file=zooffer-$(date +%F).dump zooffer`
-2. Encrypt the dump (age/GPG) and upload to an off-host bucket in Russia.
-3. Keep 7 daily, 4 weekly and 12 monthly copies; test a restore quarterly.
-4. Restore drill:
-   `createdb zooffer_restore && pg_restore --no-owner --dbname=zooffer_restore dump`
-   then run migrations and a smoke test against the restored DB.
-5. Media backups follow the same schedule (local volume or S3-compatible bucket).
+```sh
+AGE_RECIPIENT=YOUR_PUBLIC_AGE_RECIPIENT BACKUP_DIR=/private/zooffer-backups \
+  bash scripts/backup_single_host.sh --confirm-maintenance-window
+```
 
-**Restore has not been performed in this environment; it remains a launch blocker.**
+Install age locally and keep the private decryption key separate, never in Git. The script
+requires explicit maintenance-window confirmation, pauses backend/bot, takes a logical
+PostgreSQL dump and media archive, checksums them, encrypts the bundle, restarts services.
+Retain independent secure recovery copies of SECRET_PEPPER and the encryption key, not in the
+plain database dump. Move encrypted backups to an owner-authorised off-host location.
+Storage region, access policy and retention require legal review; do not use a public bucket.
+
+Restore drill: decrypt to a private temporary directory, verify SHA256SUMS, use a separate
+isolated PostgreSQL database and empty media volume. Apply migration and verify row counts,
+sample media checksum, login and readiness; never restore over active production as a drill.
+CI runs a synthetic PostgreSQL pg_dump/pg_restore round trip using the actual Docker image.
+Run a separate drill against the owner's encrypted backup before launch; CI is not proof of
+real off-host backup recoverability.
 
 ## Deploy
 
-The exact two-host procedure is in `docs/DEPLOY.md` (PC: `infra/compose.prod.pc.yaml`; VPS:
-`infra/compose.prod.vps.yaml` + `infra/Caddyfile`).
-
-1. Build immutable images: `docker build -t zooffer/app:latest .` and
-   `docker build -t zooffer/web:latest web` (compose can build them itself).
-2. Run migrations as a one-shot job before starting new app containers.
-3. Start backend and web behind Caddy with TLS; start the bot with `restart: unless-stopped`.
-4. Register the Telegram webhook only in `BOT_MODE=webhook`; polling needs no registration.
-5. Verify `/api/healthz`, `/api/readyz`, login, a listing, a Stars purchase and bot `/start`.
-6. Keep the previous image tag for rollback.
+Follow [DEPLOY.md](DEPLOY.md) single-host instructions. Use immutable image tags, validate
+config, migrate before backend, keep paid/commerce features disabled until launch checks.
+A fresh deployment needs real domain, bot/token, owner credentials, legal and moderation review.
+No production deployment is performed by CI.
 
 ## Rollback
 
@@ -123,7 +126,8 @@ The exact two-host procedure is in `docs/DEPLOY.md` (PC: `infra/compose.prod.pc.
 - `GET /api/v1/admin/payments-reconcile` shows paid orders vs active subscriptions.
 - Investigate `paid_without_subscription` and `subscription_without_payment` before granting or
   revoking anything.
-- Refunds require superadmin + MFA and immediately revoke entitlements.
+- Refunds require superadmin + MFA. Stars refunds durably track uncertain outcomes and retain
+  other paid periods. Review pending refunds/receipts before retrying any external operation.
 - Support replies create an in-app notification for the ticket owner.
 
 ## Known operational gaps

@@ -37,19 +37,25 @@ class BotConfig:
 def load_config() -> BotConfig:
     public_url = os.getenv("BOT_PUBLIC_URL", settings.app_base_url).rstrip("/")
     username = os.getenv("TELEGRAM_BOT_USERNAME", settings.telegram_bot_username).lstrip("@")
+    mode = os.getenv("BOT_MODE", "webhook").lower()
+    queue = os.getenv("BOT_UPDATE_QUEUE", "inline").lower()
+    if settings.is_production and settings.stars_enabled and mode != "webhook":
+        raise RuntimeError("Production Stars requires webhook mode for retry-safe delivery")
+    if settings.is_production and queue != "inline":
+        raise RuntimeError("Production Telegram requires BOT_UPDATE_QUEUE=inline")
     return BotConfig(
         token=os.getenv("TELEGRAM_BOT_TOKEN", settings.telegram_bot_token),
         webhook_secret=os.getenv("TELEGRAM_WEBHOOK_SECRET", settings.telegram_webhook_secret),
         webhook_url=os.getenv("TELEGRAM_WEBHOOK_URL", ""),
         webhook_path=os.getenv("TELEGRAM_WEBHOOK_PATH", "/telegram/webhook"),
         redis_url=os.getenv("REDIS_URL", settings.redis_url),
-        mode=os.getenv("BOT_MODE", "webhook").lower(),
+        mode=mode,
         public_url=public_url,
         channel_url=os.getenv("TELEGRAM_CHANNEL_URL", ""),
         mini_app_url=f"{public_url}/tg",
         bot_username=username,
         fsm_ttl_seconds=int(os.getenv("BOT_FSM_TTL_SECONDS", "3600")),
-        update_queue=os.getenv("BOT_UPDATE_QUEUE", "inline").lower(),
+        update_queue=queue,
         update_workers=max(int(os.getenv("BOT_UPDATE_WORKERS", "1")), 1),
         throttle_limit=int(os.getenv("BOT_THROTTLE_LIMIT", "25")),
         throttle_window=int(os.getenv("BOT_THROTTLE_WINDOW", "10")),

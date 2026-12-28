@@ -29,8 +29,8 @@ async def create_story(payload: StoryCreateRequest, auth: CurrentAuth, db: DbSes
 async def list_stories(
     db: DbSession,
     tag: str | None = Query(default=None),
-    status: str = Query(default="published"),
-    limit: int = Query(default=50, le=200),
+    status: str = Query(default="published", pattern="^published$"),
+    limit: int = Query(default=50, ge=1, le=200),
 ) -> StoryListResponse:
     stories = await story_service.list_stories(db, tag=tag, status=status, limit=limit)
     items = [PublicStoryView(**await story_service.story_to_public(db, s)) for s in stories]

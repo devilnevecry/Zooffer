@@ -108,7 +108,11 @@ async def test_admin_rbac_moderation_and_audit(client: AsyncClient, db) -> None:
     user = await register(client, "moderator@example.com")
     setup = await client.post("/api/v1/auth/mfa/setup")
     secret = setup.json()["secret"]
-    await client.post("/api/v1/auth/mfa/confirm", json={"code": pyotp.TOTP(secret).now()})
+    mfa_confirm = await client.post(
+        "/api/v1/auth/mfa/confirm", json={"code": pyotp.TOTP(secret).now()}
+    )
+    if mfa_confirm.status_code == 200 and mfa_confirm.json().get("csrf_token"):
+        client.headers["X-CSRF-Token"] = mfa_confirm.json()["csrf_token"]
 
     denied = await client.get("/api/v1/admin/dashboard")
     assert denied.status_code == 403
@@ -133,6 +137,15 @@ async def test_admin_rbac_moderation_and_audit(client: AsyncClient, db) -> None:
     assert queue.status_code == 200, queue.text
     assert any(item["public_id"] == listing["public_id"] for item in queue.json()["items"])
 
+    blocked = await client.post(
+        f"/api/v1/admin/moderation/listings/{listing['public_id']}",
+        json={"action": "approve", "reason": "Проверено вручную"},
+    )
+    assert blocked.status_code == 422, blocked.text
+    corrected = await client.patch(
+        f"/api/v1/listings/{listing['public_id']}", json={"description": "Ищем добрый дом"}
+    )
+    assert corrected.status_code == 200, corrected.text
     approved = await client.post(
         f"/api/v1/admin/moderation/listings/{listing['public_id']}",
         json={"action": "approve", "reason": "Проверено вручную"},
@@ -162,7 +175,11 @@ async def test_admin_reports_users_settings_support_and_rbac(client: AsyncClient
     owner = await register(client, "owner-admin@example.com")
     setup = await client.post("/api/v1/auth/mfa/setup")
     secret = setup.json()["secret"]
-    await client.post("/api/v1/auth/mfa/confirm", json={"code": pyotp.TOTP(secret).now()})
+    mfa_confirm = await client.post(
+        "/api/v1/auth/mfa/confirm", json={"code": pyotp.TOTP(secret).now()}
+    )
+    if mfa_confirm.status_code == 200 and mfa_confirm.json().get("csrf_token"):
+        client.headers["X-CSRF-Token"] = mfa_confirm.json()["csrf_token"]
     await _promote(db, owner["public_id"], "admin")
 
     report = Report(
@@ -230,7 +247,11 @@ async def test_expired_mfa_login_is_rejected(client: AsyncClient) -> None:
     await register(client, "expired@example.com")
     setup = await client.post("/api/v1/auth/mfa/setup")
     secret = setup.json()["secret"]
-    await client.post("/api/v1/auth/mfa/confirm", json={"code": pyotp.TOTP(secret).now()})
+    mfa_confirm = await client.post(
+        "/api/v1/auth/mfa/confirm", json={"code": pyotp.TOTP(secret).now()}
+    )
+    if mfa_confirm.status_code == 200 and mfa_confirm.json().get("csrf_token"):
+        client.headers["X-CSRF-Token"] = mfa_confirm.json()["csrf_token"]
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as fresh:
         response = await fresh.post(
             "/api/v1/auth/login",

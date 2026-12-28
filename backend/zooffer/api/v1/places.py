@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
-from zooffer.api.deps import CurrentAuth, DbSession, OptionalAuth
+from zooffer.api.deps import CurrentAuth, DbSession, OptionalAuth, permission_required
 from zooffer.core.errors import ForbiddenError
 from zooffer.schemas.place import (
     PlaceCreateRequest,
@@ -15,6 +16,7 @@ from zooffer.schemas.place import (
     PublicPlaceView,
 )
 from zooffer.services import place_service
+from zooffer.services.auth_service import AuthContext
 
 router = APIRouter(prefix="/places", tags=["places"])
 
@@ -35,10 +37,12 @@ async def list_places(
     longitude: float | None = Query(default=None),
     radius_km: float | None = Query(default=None),
     status: str = Query(default="approved"),
-    limit: int = Query(default=100, le=200),
+    limit: int = Query(default=100, ge=1, le=200),
 ) -> PlaceListResponse:
     if status != "approved" and (
-        auth is None or getattr(auth.user, "role", None) not in {"moderator", "admin", "superadmin"}
+        auth is None
+        or getattr(auth.user, "role", None) not in {"moderator", "admin", "superadmin"}
+        or not (auth.user.mfa_enabled and auth.session.mfa_verified_at)
     ):
         raise ForbiddenError("Недостаточно прав", code="permission_denied")
     places = await place_service.list_places(
@@ -71,7 +75,10 @@ async def update_place(
 
 @router.post("/{public_id}/moderate")
 async def moderate_place(
-    public_id: uuid.UUID, payload: PlaceModerateRequest, auth: CurrentAuth, db: DbSession
+    public_id: uuid.UUID,
+    payload: PlaceModerateRequest,
+    auth: Annotated[AuthContext, Depends(permission_required("moderation:write"))],
+    db: DbSession,
 ) -> dict:
     user = auth.user
     if getattr(user, "role", None) not in {"moderator", "admin", "superadmin"}:

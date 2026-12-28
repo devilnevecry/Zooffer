@@ -5,8 +5,9 @@ from datetime import UTC, datetime
 
 from sqlalchemy import select
 
+from zooffer.config import settings
 from zooffer.core.errors import ForbiddenError, NotFoundError, ValidationAppError
-from zooffer.db.models import Organization, Profile
+from zooffer.db.models import Organization, Profile, User
 
 ORGTYPES = {"shelter", "kennel", "breeder", "clinic"}
 
@@ -62,6 +63,10 @@ async def update_organization(db, user, public_id, payload) -> Organization:
         org.description = payload.description.strip()
     if payload.city_id is not None:
         org.city_id = payload.city_id
+    if settings.is_production:
+        org.status = "pending"
+        org.verified = False
+        org.verified_at = None
     await db.commit()
     await db.refresh(org)
     return org
@@ -80,7 +85,11 @@ async def verify_organization(db, user, public_id) -> Organization:
 
 
 async def list_organizations(db, *, org_type=None, city_id=None, status="approved", limit=50):
-    q = select(Organization).where(Organization.status == status)
+    q = (
+        select(Organization)
+        .join(User, User.id == Organization.owner_id)
+        .where(Organization.status == status, User.status == "active")
+    )
     if org_type:
         q = q.where(Organization.org_type == org_type)
     if city_id is not None:
@@ -91,7 +100,11 @@ async def list_organizations(db, *, org_type=None, city_id=None, status="approve
 
 
 async def get_organization(db, public_id):
-    return await _get(db, public_id)
+    record = await _get(db, public_id)
+    owner = await db.get(User, record.owner_id)
+    if record.status != "approved" or owner is None or owner.status != "active":
+        raise NotFoundError("Материал не найден", code="organization_not_found")
+    return record
 
 
 async def org_to_public(db, org) -> dict:

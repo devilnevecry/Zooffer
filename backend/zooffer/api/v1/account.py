@@ -9,7 +9,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import or_, select
 
 from zooffer.api.cookies import clear_session_cookie
-from zooffer.api.deps import CurrentAuth, DbSession, OptionalAuth, request_ip_hash
+from zooffer.api.deps import CurrentAuth, DbSession, DeletionAuth, OptionalAuth, request_ip_hash
 from zooffer.core.errors import NotFoundError, ValidationAppError
 from zooffer.core.rate_limit import limiter
 from zooffer.core.security import encrypt_value, generate_token
@@ -294,6 +294,7 @@ async def cancel_subscription(auth: CurrentAuth, db: DbSession) -> SubscriptionV
 async def export_account(auth: CurrentAuth, db: DbSession, response: Response) -> dict[str, Any]:
     await limiter.hit(f"export:{auth.user.id}", limit=3, window_seconds=3600)
     archive = await account_service.export_user_data(db, auth.user)
+    response.headers["Cache-Control"] = "private, no-store"
     response.headers["Content-Disposition"] = (
         f'attachment; filename="zooffer-account-{auth.user.public_id}.json"'
     )
@@ -303,7 +304,7 @@ async def export_account(auth: CurrentAuth, db: DbSession, response: Response) -
 @router.delete("/account", response_model=OkResponse)
 async def delete_account(
     payload: AccountDeleteRequest,
-    auth: CurrentAuth,
+    auth: DeletionAuth,
     db: DbSession,
     response: Response,
 ) -> OkResponse:

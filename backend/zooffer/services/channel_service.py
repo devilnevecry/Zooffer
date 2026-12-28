@@ -6,6 +6,7 @@ from sqlalchemy import select
 
 from zooffer.core.errors import ForbiddenError, NotFoundError
 from zooffer.db.models import Channel, ChannelPost, ChannelSubscription, Profile
+from zooffer.services import content_review
 
 
 async def _get_channel(db, public_id):
@@ -36,23 +37,34 @@ async def create_channel(db, user, payload) -> Channel:
         status="active",
     )
     db.add(c)
+    await content_review.queue(db, "channel", c)
     await db.commit()
     await db.refresh(c)
     return c
 
 
 async def list_channels(db, *, limit=50):
-    rows = (await db.scalars(select(Channel).where(Channel.status == "active"))).all()
+    rows = (
+        await db.scalars(
+            select(Channel).where(
+                Channel.status == "active",
+                content_review.filter_approved("channel", Channel.public_id),
+            )
+        )
+    ).all()
     rows = sorted(rows, key=lambda r: r.created_at, reverse=True)
     return list(rows[:limit])
 
 
 async def get_channel(db, public_id):
-    return await _get_channel(db, public_id)
+    channel = await _get_channel(db, public_id)
+    if channel.status != "active":
+        raise NotFoundError("Канал не найден", code="channel_not_found")
+    return await content_review.require_visible(db, "channel", channel)
 
 
 async def subscribe(db, user, public_id) -> bool:
-    c = await _get_channel(db, public_id)
+    c = await get_channel(db, public_id)
     existing = await db.scalar(
         select(ChannelSubscription).where(
             ChannelSubscription.channel_id == c.id, ChannelSubscription.user_id == user.id
@@ -86,17 +98,21 @@ async def create_post(db, user, public_id, body) -> ChannelPost:
         raise ForbiddenError("Нет прав", code="forbidden")
     post = ChannelPost(id=uuid.uuid4(), channel_id=c.id, author_id=user.id, body=body.strip())
     db.add(post)
+    await content_review.queue(db, "channel_post", post)
     await db.commit()
     await db.refresh(post)
     return post
 
 
 async def list_posts(db, public_id):
-    c = await _get_channel(db, public_id)
+    c = await get_channel(db, public_id)
     rows = (
         await db.scalars(
             select(ChannelPost)
-            .where(ChannelPost.channel_id == c.id)
+            .where(
+                ChannelPost.channel_id == c.id,
+                content_review.filter_approved("channel_post", ChannelPost.id),
+            )
             .order_by(ChannelPost.created_at.desc())
         )
     ).all()

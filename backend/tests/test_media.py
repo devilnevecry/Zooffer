@@ -44,3 +44,39 @@ class MediaDecoderTests(unittest.TestCase):
             with self.subTest(format=fmt), self.assertRaises(ValidationAppError) as caught:
                 _validate_and_normalise(self.image_bytes(fmt))
             self.assertEqual(caught.exception.code, "invalid_image")
+
+
+def test_no_imagemath_execution_surface() -> None:
+    """Known CVE mitigation: application does not import or call PIL.ImageMath.
+
+    Pillow 13.0.0 currently has no fixed release for its integer division
+    crash advisory. The review exception expires; keep this regression guard.
+    """
+    import ast
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    for directory in (root / "backend" / "zooffer", root / "bot" / "zooffer_bot"):
+        for source in directory.rglob("*.py"):
+            tree = ast.parse(source.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if isinstance(node, (ast.Import, ast.ImportFrom)):
+                    assert all("ImageMath" not in alias.name for alias in node.names), source
+                    if isinstance(node, ast.ImportFrom):
+                        assert "ImageMath" not in (node.module or ""), source
+                if isinstance(node, ast.Attribute):
+                    assert node.attr != "ImageMath", source
+
+
+def test_pixel_cap_applies_before_verify(monkeypatch) -> None:
+    from zooffer.config import settings
+
+    monkeypatch.setattr(settings, "max_image_pixels", 1_000)
+    content = MediaDecoderTests.image_bytes("PNG")
+    from PIL import PngImagePlugin
+
+    with patch.object(PngImagePlugin.PngImageFile, "verify") as verify:
+        with unittest.TestCase().assertRaises(ValidationAppError) as caught:
+            _validate_and_normalise(content)
+        assert caught.exception.code == "image_too_large"
+        verify.assert_not_called()

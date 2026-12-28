@@ -25,6 +25,7 @@ async def register(
             "last_name": last_name,
             "accepted_terms": True,
             "accepted_privacy": True,
+            "confirm_adult": True,
         },
     )
     assert response.status_code == 201, response.text

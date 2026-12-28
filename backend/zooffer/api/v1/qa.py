@@ -29,8 +29,8 @@ async def create_question(payload: QuestionCreateRequest, auth: CurrentAuth, db:
 async def list_questions(
     db: DbSession,
     tag: str | None = Query(default=None),
-    status: str = Query(default="open"),
-    limit: int = Query(default=50, le=200),
+    status: str = Query(default="open", pattern="^(open|closed)$"),
+    limit: int = Query(default=50, ge=1, le=200),
 ) -> QuestionListResponse:
     qs = await qa_service.list_questions(db, tag=tag, status=status, limit=limit)
     items = [PublicQuestionView(**await qa_service.question_to_public(db, q)) for q in qs]

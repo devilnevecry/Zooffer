@@ -6,7 +6,26 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-ReportTargetType = Literal["listing", "animal", "message", "user"]
+ReportTargetType = Literal[
+    "listing",
+    "animal",
+    "message",
+    "user",
+    "place",
+    "organization",
+    "service",
+    "shop",
+    "product",
+    "story",
+    "story_comment",
+    "video",
+    "event",
+    "question",
+    "answer",
+    "channel",
+    "channel_post",
+    "lost",
+]
 ReportReason = Literal["spam", "scam", "cruelty", "prohibited", "contacts", "other"]
 
 

@@ -41,6 +41,7 @@ BOT_COMMANDS = (
     ("link", "Привязать аккаунт"),
     ("language", "Язык"),
     ("paysupport", "Поддержка по оплате"),
+    ("payment_support", "Поддержка платежей"),
     ("stop", "Отключить уведомления"),
     ("cancel", "Отменить действие"),
     ("help", "Помощь"),
@@ -80,6 +81,11 @@ def _build_storage(config: BotConfig) -> BaseStorage:
 async def _on_error(event: ErrorEvent) -> None:
     exc = event.exception
     update_id = event.update.update_id if event.update is not None else None
+    from .webhook import is_payment_update
+
+    if event.update is not None and is_payment_update(event.update):
+        # Telegram must be allowed to retry a failed payment update; no swallowed DB errors.
+        raise exc
     if isinstance(exc, TelegramForbiddenError):
         # The user blocked the bot or the chat was deleted. Do not retry.
         logger.info("bot_forbidden", extra={"update_id": update_id})
@@ -105,12 +111,18 @@ def build_dispatcher(config: BotConfig, *, storage: BaseStorage | None = None) -
     ``config`` is injected into every handler through aiogram's workflow data, so
     handlers never read process environment directly.
     """
-    from .middlewares import BotUserMiddleware, DatabaseMiddleware, ThrottleMiddleware
+    from .middlewares import (
+        BotUserMiddleware,
+        DatabaseMiddleware,
+        PrivateScopeMiddleware,
+        ThrottleMiddleware,
+    )
 
     dp = Dispatcher(storage=storage or _build_storage(config), config=config)
     dp.errors.register(_on_error)
 
-    for observer in (dp.message, dp.callback_query, dp.pre_checkout_query):
+    for observer in (dp.message, dp.callback_query, dp.pre_checkout_query, dp.widget_query):
+        observer.outer_middleware(PrivateScopeMiddleware())
         observer.outer_middleware(DatabaseMiddleware())
         observer.outer_middleware(BotUserMiddleware())
         observer.outer_middleware(ThrottleMiddleware(config))

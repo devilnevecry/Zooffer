@@ -12,7 +12,7 @@ from aiogram.types import Update
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
-from sqlalchemy import delete
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from zooffer.db.models import BotUpdateSeen
 from zooffer.db.session import SessionLocal
@@ -24,6 +24,42 @@ logger = logging.getLogger("zooffer.bot.webhook")
 # HTTP header name carrying the Telegram webhook secret, not a secret value.
 SECRET_HEADER = "X-Telegram-Bot-Api-Secret-Token"  # noqa: S105  # nosec B105
 MAX_UPDATE_BYTES = 1024 * 1024
+
+
+def is_payment_update(update: Update) -> bool:
+    """Never put payment-critical updates into a lossy in-process queue."""
+    return update.pre_checkout_query is not None or bool(
+        update.message is not None
+        and (
+            update.message.successful_payment is not None
+            or update.message.refunded_payment is not None
+        )
+    )
+
+
+async def process_inline_update(dispatcher: Dispatcher, bot: Bot, update: Update) -> bool:
+    """Acknowledge only after handling, using a crash-released PostgreSQL lock.
+
+    A transaction on a separate session holds the lock until dispatch returns.
+    If the process dies, no seen marker is committed and Telegram may retry.
+    Payment handlers are independently idempotent because the business transaction
+    may have committed just before a crash. Returns False only for completed updates.
+    """
+    async with SessionLocal() as session:
+        locked = await session.scalar(
+            select(func.pg_try_advisory_xact_lock(927401, update.update_id))
+        )
+        if not locked:
+            raise RuntimeError("Update is being processed; retry delivery")
+        if await session.get(BotUpdateSeen, update.update_id) is not None:
+            return False
+        await dispatcher.feed_update(bot, update)
+        session.add(BotUpdateSeen(update_id=update.update_id))
+        if update.update_id % 500 == 0:
+            cutoff = datetime.now(UTC) - timedelta(days=7)
+            await session.execute(delete(BotUpdateSeen).where(BotUpdateSeen.seen_at < cutoff))
+        await session.commit()
+        return True
 
 
 async def claim_update(update_id: int) -> bool:
@@ -149,43 +185,48 @@ def create_webhook_app(
     @app.post(config.webhook_path)
     async def telegram_webhook(request: Request) -> JSONResponse:
         supplied = request.headers.get(SECRET_HEADER, "")
-        if not hmac.compare_digest(supplied, secret):
+        if not hmac.compare_digest(supplied.encode("utf-8"), secret.encode("utf-8")):
             logger.warning("bot_webhook_forbidden", extra={"path": request.url.path})
             return JSONResponse({"ok": False}, status_code=403)
 
         declared = request.headers.get("content-length")
         if declared is not None:
             try:
+                if int(declared) < 0:
+                    return JSONResponse({"ok": False}, status_code=400)
                 if int(declared) > MAX_UPDATE_BYTES:
                     return JSONResponse({"ok": False}, status_code=413)
             except ValueError:
                 return JSONResponse({"ok": False}, status_code=400)
 
-        raw = await request.body()
-        if len(raw) > MAX_UPDATE_BYTES:
-            return JSONResponse({"ok": False}, status_code=413)
+        raw = bytearray()
+        async for chunk in request.stream():
+            if len(raw) + len(chunk) > MAX_UPDATE_BYTES:
+                return JSONResponse({"ok": False}, status_code=413)
+            raw.extend(chunk)
         try:
             update = Update.model_validate_json(raw)
         except ValidationError:
             logger.warning("bot_webhook_invalid_payload")
             return JSONResponse({"ok": False}, status_code=400)
 
-        if not await claim_update(update.update_id):
-            logger.info("bot_update_duplicate", extra={"update_id": update.update_id})
-            return JSONResponse({"ok": True, "duplicate": True})
-
-        if update.update_id % 500 == 0:
-            await prune_seen_updates()
-
-        if queue is not None and config.update_queue != "inline":
-            if not await queue.put(update):
-                await release_update(update.update_id)
-                logger.warning("bot_update_queue_full", extra={"update_id": update.update_id})
+        if queue is None or config.update_queue == "inline" or is_payment_update(update):
+            try:
+                processed = await process_inline_update(dispatcher, bot, update)
+            except Exception:
+                logger.exception("bot_inline_update_failed", extra={"update_id": update.update_id})
                 return JSONResponse({"ok": False}, status_code=503)
-            return JSONResponse({"ok": True, "queued": True})
+            if not processed:
+                return JSONResponse({"ok": True, "duplicate": True})
+            return JSONResponse({"ok": True})
 
-        await dispatcher.feed_update(bot, update)
-        return JSONResponse({"ok": True})
+        if not await claim_update(update.update_id):
+            return JSONResponse({"ok": True, "duplicate": True})
+        if not await queue.put(update):
+            await release_update(update.update_id)
+            logger.warning("bot_update_queue_full", extra={"update_id": update.update_id})
+            return JSONResponse({"ok": False}, status_code=503)
+        return JSONResponse({"ok": True, "queued": True})
 
     return app
 
@@ -212,8 +253,7 @@ async def run_webhook(
             port=port,
             log_level=settings_log_level(),
             access_log=False,
-            proxy_headers=True,
-            forwarded_allow_ips="*",
+            proxy_headers=False,
         )
     )
     logger.info("bot_webhook_starting", extra={"host": host, "port": port})

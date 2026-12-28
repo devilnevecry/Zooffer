@@ -17,8 +17,8 @@ class LostReportCreateRequest(StrictModel):
     title: str = Field(min_length=3, max_length=140)
     description: str = Field(default="", max_length=2000)
     last_seen_at: datetime | None = None
-    last_seen_latitude: Decimal | None = None
-    last_seen_longitude: Decimal | None = None
+    last_seen_latitude: Decimal | None = Field(default=None, ge=-90, le=90)
+    last_seen_longitude: Decimal | None = Field(default=None, ge=-180, le=180)
     last_seen_description: str | None = Field(default=None, max_length=400)
     radius_km: int = Field(default=5, ge=1, le=100)
 
@@ -27,16 +27,16 @@ class LostReportUpdateRequest(StrictModel):
     title: str | None = Field(default=None, min_length=3, max_length=140)
     description: str | None = Field(default=None, max_length=2000)
     last_seen_at: datetime | None = None
-    last_seen_latitude: Decimal | None = None
-    last_seen_longitude: Decimal | None = None
+    last_seen_latitude: Decimal | None = Field(default=None, ge=-90, le=90)
+    last_seen_longitude: Decimal | None = Field(default=None, ge=-180, le=180)
     last_seen_description: str | None = Field(default=None, max_length=400)
     radius_km: int | None = Field(default=None, ge=1, le=100)
     status: str | None = None
 
 
 class LostSightingCreateRequest(StrictModel):
-    latitude: Decimal
-    longitude: Decimal
+    latitude: Decimal = Field(ge=-90, le=90)
+    longitude: Decimal = Field(ge=-180, le=180)
     notes: str | None = Field(default=None, max_length=400)
     seen_at: datetime | None = None
     request_id: str | None = Field(default=None, max_length=64)

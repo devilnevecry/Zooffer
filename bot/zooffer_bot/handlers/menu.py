@@ -5,7 +5,6 @@ from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, LabeledPrice, Message
 from sqlalchemy.ext.asyncio import AsyncSession
-from zooffer.config import settings
 from zooffer.core.errors import AppError
 from zooffer.db.models import User
 
@@ -14,7 +13,6 @@ from ..callbacks import prefix, unpack
 from ..config import BotConfig
 from ..keyboards import (
     back_menu_keyboard,
-    crypto_paid_keyboard,
     duration_keyboard,
     main_menu,
     news_keyboard,
@@ -220,7 +218,7 @@ async def cmd_buy(
         await message.answer(texts.plan_payment_unavailable_text())
 
 
-@router.message(Command("paysupport"))
+@router.message(Command("paysupport", "payment_support"))
 async def cmd_paysupport(
     message: Message,
     state: FSMContext,
@@ -461,6 +459,7 @@ async def choose_plan(
 @router.callback_query(F.data.startswith(prefix("buystars:")))
 async def choose_stars_plan(
     callback: CallbackQuery,
+    state: FSMContext,
     db: AsyncSession,
     user: User | None,
     bot: Bot,
@@ -476,7 +475,10 @@ async def choose_stars_plan(
     if callback.message is None:
         await safe_callback_answer(callback)
         return
-    preview = await services.purchase_preview(db, user, parts[2], months=int(parts[3]))
+    renew_plan = (await state.get_data()).get("renew_plan")
+    preview = await services.purchase_preview(
+        db, user, parts[2], months=int(parts[3]), allow_renew=renew_plan == parts[2]
+    )
     if not preview["can_buy"]:
         await safe_callback_answer(callback, preview["reason"], show_alert=True)
         return
@@ -506,41 +508,12 @@ async def choose_stars_plan(
 
 
 @router.callback_query(F.data.startswith(prefix("buycrypto:")))
-async def choose_crypto_plan(
-    callback: CallbackQuery,
-    db: AsyncSession,
-    user: User | None,
-) -> None:
-    """Final step: show wallet details for an off-chain crypto transfer."""
-    parts = unpack(callback.data, 4)
-    if parts is None or parts[0] != "buycrypto":
-        await safe_callback_answer(callback, "Кнопка устарела.")
-        return
-    plan_code = parts[2]
-    if user is None:
-        await safe_callback_answer(callback, "Сначала отправьте /start.")
-        return
-    if callback.message is None:
-        await safe_callback_answer(callback)
-        return
-    try:
-        order, plan = await services.prepare_crypto_order(db, user, plan_code, months=int(parts[3]))
-    except AppError as exc:
-        await safe_callback_answer(callback, exc.message, show_alert=True)
-        return
-    await safe_callback_answer(callback)
-    await show_screen(
+async def choose_crypto_plan(callback: CallbackQuery) -> None:
+    """Fail closed for old buttons: digital subscriptions in Telegram use Stars only."""
+    await safe_callback_answer(
         callback,
-        texts.crypto_payment_text(
-            plan_name=plan.name,
-            amount=order.amount_kopecks / 100,
-            currency=order.currency,
-            wallet=settings.crypto_payment_wallet_address,
-            asset=settings.crypto_payment_asset,
-            network=settings.crypto_payment_network,
-            order_id=str(order.id),
-        ),
-        crypto_paid_keyboard(),
+        "В Telegram подписка оплачивается только звёздами. Откройте /buy.",
+        show_alert=True,
     )
 
 

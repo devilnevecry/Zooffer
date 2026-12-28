@@ -6,6 +6,7 @@ from sqlalchemy import select, update
 
 from zooffer.core.errors import ForbiddenError, NotFoundError, ValidationAppError
 from zooffer.db.models import Answer, Profile, Question
+from zooffer.services import content_review
 
 
 async def _get_question(db, public_id):
@@ -37,17 +38,23 @@ async def create_question(db, user, payload) -> Question:
         status="open",
     )
     db.add(q)
+    await content_review.queue(db, "question", q)
     await db.commit()
     await db.refresh(q)
     return q
 
 
 async def get_question(db, public_id):
-    return await _get_question(db, public_id)
+    q = await _get_question(db, public_id)
+    if q.status not in {"open", "closed"}:
+        raise NotFoundError("Вопрос не найден", code="question_not_found")
+    return await content_review.require_visible(db, "question", q)
 
 
 async def list_questions(db, *, tag=None, status="open", limit=50):
-    q = select(Question).where(Question.status == status)
+    q = select(Question).where(
+        Question.status == status, content_review.filter_approved("question", Question.public_id)
+    )
     rows = (await db.scalars(q)).all()
     if tag:
         rows = [r for r in rows if tag in (r.tags or [])]
@@ -56,7 +63,7 @@ async def list_questions(db, *, tag=None, status="open", limit=50):
 
 
 async def add_answer(db, user, question_public_id, payload) -> Answer:
-    question = await _get_question(db, question_public_id)
+    question = await get_question(db, question_public_id)
     if question.status != "open":
         raise ValidationAppError("Вопрос закрыт", code="question_closed")
     a = Answer(
@@ -67,18 +74,21 @@ async def add_answer(db, user, question_public_id, payload) -> Answer:
         body=payload.body.strip(),
     )
     db.add(a)
+    await content_review.queue(db, "answer", a)
     await db.commit()
     await db.refresh(a)
     return a
 
 
 async def mark_best(db, user, question_public_id, answer_public_id) -> Question:
-    question = await _get_question(db, question_public_id)
+    question = await get_question(db, question_public_id)
     if question.author_id != user.id:
         raise ForbiddenError("Нет прав", code="forbidden")
     answer = await db.scalar(
         select(Answer).where(
-            Answer.public_id == answer_public_id, Answer.question_id == question.id
+            Answer.public_id == answer_public_id,
+            Answer.question_id == question.id,
+            content_review.filter_approved("answer", Answer.public_id),
         )
     )
     if answer is None:
@@ -95,14 +105,18 @@ async def mark_best(db, user, question_public_id, answer_public_id) -> Question:
 async def vet_mark(db, user, question_public_id, answer_public_id) -> Answer:
     if getattr(user, "role", None) not in {"moderator", "admin", "superadmin"}:
         raise ForbiddenError("Недостаточно прав", code="permission_denied")
-    question = await _get_question(db, question_public_id)
+    question = await get_question(db, question_public_id)
     answer = await db.scalar(
         select(Answer).where(
-            Answer.public_id == answer_public_id, Answer.question_id == question.id
+            Answer.public_id == answer_public_id,
+            Answer.question_id == question.id,
+            content_review.filter_approved("answer", Answer.public_id),
         )
     )
     if answer is None:
         raise NotFoundError("Ответ не найден", code="answer_not_found")
+    if content_review.required():
+        raise ValidationAppError("Ветеринарная проверка ещё не доступна", code="vet_mark_disabled")
     answer.vet_marked = True
     await db.commit()
     await db.refresh(answer)
@@ -110,10 +124,15 @@ async def vet_mark(db, user, question_public_id, answer_public_id) -> Answer:
 
 
 async def list_answers(db, question_public_id) -> list[Answer]:
-    question = await _get_question(db, question_public_id)
+    question = await get_question(db, question_public_id)
     rows = (
         await db.scalars(
-            select(Answer).where(Answer.question_id == question.id).order_by(Answer.created_at)
+            select(Answer)
+            .where(
+                Answer.question_id == question.id,
+                content_review.filter_approved("answer", Answer.public_id),
+            )
+            .order_by(Answer.created_at)
         )
     ).all()
     return list(rows)

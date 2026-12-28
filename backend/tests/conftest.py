@@ -1,9 +1,12 @@
+# ruff: noqa: E402  # test environment must be set before importing application modules
 from __future__ import annotations
 
 import asyncio
 import os
 import sys
+import tempfile
 from pathlib import Path
+from urllib.parse import urlparse
 
 if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
@@ -13,6 +16,32 @@ os.environ["ENVIRONMENT"] = "test"
 os.environ.setdefault(
     "DATABASE_URL", "postgresql+asyncpg://zooffer:zooffer_dev_password@localhost:5432/zooffer_test"
 )
+# This suite truncates every model table: never allow production/remote databases.
+_db = urlparse(os.environ["DATABASE_URL"])
+if _db.scheme != "postgresql+asyncpg" or _db.hostname not in {"localhost", "127.0.0.1", "::1"}:
+    raise RuntimeError("QA requires a loopback PostgreSQL database")
+if not _db.path.endswith("_test"):
+    raise RuntimeError("QA database name must end in _test")
+os.environ.setdefault("REDIS_URL", "redis://127.0.0.1:6379/15")
+_redis = urlparse(os.environ["REDIS_URL"])
+if _redis.scheme not in {"redis", "rediss"} or _redis.hostname not in {
+    "localhost",
+    "127.0.0.1",
+    "::1",
+}:
+    raise RuntimeError("QA requires loopback Redis")
+# Do not inherit production integrations or media directories even accidentally.
+_qa_media = tempfile.TemporaryDirectory(prefix="zooffer-test-media-")
+os.environ["MEDIA_BACKEND"] = "local"
+os.environ["MEDIA_LOCAL_PATH"] = _qa_media.name
+os.environ["MEDIA_PUBLIC_BASE_URL"] = "http://testserver"
+os.environ["MEDIA_CDN_BASE_URL"] = ""
+os.environ["EMAIL_BACKEND"] = "console"
+os.environ["SENTRY_DSN"] = ""
+os.environ["ENABLE_TELEGRAM"] = "false"
+os.environ["TELEGRAM_STARS_ENABLED"] = "false"
+os.environ["CRYPTO_PAYMENT_ENABLED"] = "false"
+
 os.environ["SESSION_SECRET"] = "test-session-secret-0123456789abcdef0123456789abcdef"
 os.environ["SECRET_PEPPER"] = "test-pepper-0123456789abcdef0123456789abcdef"
 os.environ["COOKIE_SECURE"] = "false"
@@ -108,6 +137,7 @@ async def registered_client(client: AsyncClient) -> AsyncClient:
             "last_name": "Петрова",
             "accepted_terms": True,
             "accepted_privacy": True,
+            "confirm_adult": True,
         },
     )
     assert response.status_code == 201, response.text

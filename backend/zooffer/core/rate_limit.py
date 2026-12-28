@@ -7,7 +7,7 @@ from collections import defaultdict, deque
 from redis.asyncio import Redis
 
 from zooffer.config import settings
-from zooffer.core.errors import RateLimitedError
+from zooffer.core.errors import AppError, RateLimitedError
 
 
 class RateLimiter:
@@ -37,13 +37,17 @@ class RateLimiter:
         try:
             client = await self._client()
             bucket = f"rl:{key}"
-            async with client.pipeline(transaction=True) as pipe:
-                pipe.incr(bucket)
-                pipe.ttl(bucket)
-                count, ttl = await pipe.execute()
-            if int(ttl) < 0:
-                await client.expire(bucket, window_seconds)
-                ttl = window_seconds
+            # Atomic counter + expiry; no immortal keys after an interruption.
+            result = await client.eval(
+                "local n=redis.call('INCR',KEYS[1]); "
+                "local t=redis.call('TTL',KEYS[1]); "
+                "if t<0 then redis.call('EXPIRE',KEYS[1],ARGV[1]); t=tonumber(ARGV[1]); end; "
+                "return {n,t}",
+                1,
+                bucket,
+                window_seconds,
+            )
+            count, ttl = result
             if int(count) > limit:
                 raise RateLimitedError(
                     "Слишком много запросов. Попробуйте позже.", max(int(ttl), 1)
@@ -52,8 +56,13 @@ class RateLimiter:
         except RateLimitedError:
             raise
         except Exception:
-            # Redis outage must not take the whole API down for non-auth actions, but it is
-            # logged by the caller. Fall back to the local window.
+            if settings.is_production:
+                # Never silently disable distributed abuse limits during an outage.
+                raise AppError(
+                    "Временно недоступно. Повторите позже.",
+                    code="rate_limiter_unavailable",
+                    status_code=503,
+                ) from None
             return await self._hit_memory(key, limit, window_seconds)
 
     async def _hit_memory(self, key: str, limit: int, window_seconds: int) -> tuple[int, int]:

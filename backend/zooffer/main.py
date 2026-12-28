@@ -108,7 +108,10 @@ def create_app() -> FastAPI:
 
     @app.middleware("http")
     async def origin_guard(request: Request, call_next):  # type: ignore[no-untyped-def]
-        check_origin(request)
+        try:
+            check_origin(request)
+        except AppError as exc:
+            return await app_error_handler(request, exc)
         return await call_next(request)
 
     app.include_router(system.router)

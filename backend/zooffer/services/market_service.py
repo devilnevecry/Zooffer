@@ -2,10 +2,37 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
+from zooffer.config import settings
 from zooffer.core.errors import ForbiddenError, NotFoundError, ValidationAppError
-from zooffer.db.models import CartItem, Order, OrderItem, Product, Profile, Shop
+from zooffer.db.models import CartItem, Order, OrderItem, Product, Profile, Shop, User
+
+
+def _require_market_orders() -> None:
+    if settings.is_production and not settings.enable_market_orders:
+        raise ValidationAppError(
+            "Заказы пока недоступны в пилотном режиме.", code="market_orders_disabled"
+        )
+
+
+async def _lock_buyer(db, user_id):
+    await db.scalar(select(User.id).where(User.id == user_id).with_for_update())
+
+
+async def _public_shop(db, shop):
+    owner = await db.get(User, shop.owner_id)
+    if shop.status != "approved" or not shop.verified or owner is None or owner.status != "active":
+        raise NotFoundError("Магазин не найден", code="shop_not_found")
+    return shop
+
+
+async def _public_product(db, product):
+    shop = await db.get(Shop, product.shop_id)
+    if product.status != "published" or shop is None:
+        raise NotFoundError("Товар не найден", code="product_not_found")
+    await _public_shop(db, shop)
+    return product
 
 
 async def _get_shop(db, public_id):
@@ -61,16 +88,22 @@ async def verify_shop(db, user, public_id) -> Shop:
 
 
 async def list_shops(db, *, city_id=None, status="approved", limit=50):
-    q = select(Shop).where(Shop.status == status)
+    q = (
+        select(Shop)
+        .join(User, User.id == Shop.owner_id)
+        .where(
+            Shop.status == status,
+            Shop.verified.is_(True),
+            User.status == "active",
+        )
+    )
     if city_id is not None:
         q = q.where(Shop.city_id == city_id)
-    rows = (await db.scalars(q)).all()
-    rows = sorted(rows, key=lambda r: r.created_at, reverse=True)
-    return list(rows[:limit])
+    return list((await db.scalars(q.order_by(Shop.created_at.desc()).limit(limit))).all())
 
 
 async def get_shop(db, public_id):
-    return await _get_shop(db, public_id)
+    return await _public_shop(db, await _get_shop(db, public_id))
 
 
 async def create_product(db, user, payload) -> Product:
@@ -102,6 +135,7 @@ async def publish_product(db, user, public_id) -> Product:
     shop = await db.get(Shop, product.shop_id)
     if shop is None or shop.owner_id != user.id:
         raise ForbiddenError("Нет прав", code="forbidden")
+    await _public_shop(db, shop)
     product.status = "published"
     await db.commit()
     await db.refresh(product)
@@ -109,26 +143,36 @@ async def publish_product(db, user, public_id) -> Product:
 
 
 async def list_products(db, *, shop_public_id=None, status="published", limit=50):
-    q = select(Product).where(Product.status == status)
+    q = (
+        select(Product)
+        .join(Shop, Shop.id == Product.shop_id)
+        .join(User, User.id == Shop.owner_id)
+        .where(
+            Product.status == status,
+            Shop.status == "approved",
+            Shop.verified.is_(True),
+            User.status == "active",
+        )
+    )
     if shop_public_id is not None:
-        shop = await _get_shop(db, shop_public_id)
+        shop = await get_shop(db, shop_public_id)
         q = q.where(Product.shop_id == shop.id)
-    rows = (await db.scalars(q)).all()
-    rows = sorted(rows, key=lambda r: r.created_at, reverse=True)
-    return list(rows[:limit])
+    return list((await db.scalars(q.order_by(Product.created_at.desc()).limit(limit))).all())
 
 
 async def get_product(db, public_id):
-    return await _get_product(db, public_id)
+    return await _public_product(db, await _get_product(db, public_id))
 
 
 async def add_to_cart(db, user, product_public_id, quantity) -> CartItem:
-    product = await _get_product(db, product_public_id)
-    if product.status != "published":
-        raise ValidationAppError("Товар недоступен", code="product_unavailable")
+    _require_market_orders()
+    await _lock_buyer(db, user.id)
+    product = await get_product(db, product_public_id)
     existing = await db.scalar(
         select(CartItem).where(CartItem.user_id == user.id, CartItem.product_id == product.id)
     )
+    if quantity <= 0 or quantity + (existing.quantity if existing else 0) > product.stock:
+        raise ValidationAppError("Недостаточно товара", code="insufficient_stock")
     if existing is not None:
         existing.quantity += quantity
         await db.commit()
@@ -155,6 +199,7 @@ async def get_cart(db, user):
 
 
 async def remove_from_cart(db, user, product_public_id):
+    await _lock_buyer(db, user.id)
     product = await _get_product(db, product_public_id)
     item = await db.scalar(
         select(CartItem).where(CartItem.user_id == user.id, CartItem.product_id == product.id)
@@ -166,9 +211,42 @@ async def remove_from_cart(db, user, product_public_id):
 
 
 async def create_order(db, user) -> Order:
-    items, total = await get_cart(db, user)
-    if not items:
+    _require_market_orders()
+    await _lock_buyer(db, user.id)
+    # Lock the user's cart, then lock all products in stable order. No two buyers
+    # may decrement the same stock concurrently or reserve more than exists.
+    cart = list(
+        (
+            await db.scalars(
+                select(CartItem)
+                .where(CartItem.user_id == user.id)
+                .order_by(CartItem.product_id)
+                .with_for_update()
+            )
+        ).all()
+    )
+    if not cart:
         raise ValidationAppError("Корзина пуста", code="empty_cart")
+    products = (
+        await db.scalars(
+            select(Product)
+            .where(Product.id.in_([item.product_id for item in cart]))
+            .order_by(Product.id)
+            .with_for_update()
+        )
+    ).all()
+    product_by_id = {product.id: product for product in products}
+    items = []
+    total = 0
+    for item in cart:
+        product = product_by_id.get(item.product_id)
+        if product is None:
+            raise ValidationAppError("Товар недоступен", code="product_unavailable")
+        await _public_product(db, product)
+        if item.quantity <= 0 or item.quantity > product.stock:
+            raise ValidationAppError("Недостаточно товара", code="insufficient_stock")
+        items.append((item, product))
+        total += product.price_kopecks * item.quantity
     order = Order(
         id=uuid.uuid4(),
         public_id=uuid.uuid4(),
@@ -188,11 +266,7 @@ async def create_order(db, user) -> Order:
             quantity=ci.quantity,
         )
         db.add(oi)
-        product.stock = max(0, product.stock - ci.quantity)
-    # clear cart
-    await db.execute(select(CartItem).where(CartItem.user_id == user.id))
-    from sqlalchemy import delete
-
+        product.stock -= ci.quantity
     await db.execute(delete(CartItem).where(CartItem.user_id == user.id))
     await db.commit()
     await db.refresh(order)

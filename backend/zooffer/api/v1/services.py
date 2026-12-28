@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
-from zooffer.api.deps import CurrentAuth, DbSession, OptionalAuth
+from zooffer.api.deps import CurrentAuth, DbSession, OptionalAuth, permission_required
 from zooffer.core.errors import ForbiddenError
 from zooffer.schemas.service import (
     PublicServiceOwnerView,
@@ -18,6 +19,7 @@ from zooffer.schemas.service import (
     ServiceReviewView,
 )
 from zooffer.services import service_service
+from zooffer.services.auth_service import AuthContext
 
 router = APIRouter(prefix="/services", tags=["services"])
 
@@ -39,10 +41,12 @@ async def list_profiles(
     city_id: int | None = Query(default=None),
     verified_only: bool = Query(default=False),
     status: str = Query(default="approved"),
-    limit: int = Query(default=50, le=200),
+    limit: int = Query(default=50, ge=1, le=200),
 ) -> ServiceProfileListResponse:
     if status != "approved" and (
-        auth is None or getattr(auth.user, "role", None) not in {"admin", "superadmin"}
+        auth is None
+        or getattr(auth.user, "role", None) not in {"admin", "superadmin"}
+        or not (auth.user.mfa_enabled and auth.session.mfa_verified_at)
     ):
         raise ForbiddenError("Недостаточно прав", code="permission_denied")
     profiles = await service_service.list_profiles(
@@ -75,7 +79,11 @@ async def update_profile(
 
 
 @router.post("/profiles/{public_id}/verify")
-async def verify_profile(public_id: uuid.UUID, auth: CurrentAuth, db: DbSession) -> dict:
+async def verify_profile(
+    public_id: uuid.UUID,
+    auth: Annotated[AuthContext, Depends(permission_required("partners:write"))],
+    db: DbSession,
+) -> dict:
     user = auth.user
     profile = await service_service.verify_profile(db, user, public_id)
     return await _owner_payload(db, profile)

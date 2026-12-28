@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
-from zooffer.api.deps import CurrentAuth, DbSession, OptionalAuth
+from zooffer.api.deps import CurrentAuth, DbSession, OptionalAuth, permission_required
 from zooffer.core.errors import ForbiddenError
 from zooffer.schemas.organization import (
     OrganizationCreateRequest,
@@ -14,6 +15,7 @@ from zooffer.schemas.organization import (
     PublicOrganizationView,
 )
 from zooffer.services import organization_service
+from zooffer.services.auth_service import AuthContext
 
 router = APIRouter(prefix="/organizations", tags=["organizations"])
 
@@ -34,10 +36,12 @@ async def list_organizations(
     org_type: str | None = Query(default=None),
     city_id: int | None = Query(default=None),
     status: str = Query(default="approved"),
-    limit: int = Query(default=50, le=200),
+    limit: int = Query(default=50, ge=1, le=200),
 ) -> OrganizationListResponse:
     if status != "approved" and (
-        auth is None or getattr(auth.user, "role", None) not in {"admin", "superadmin"}
+        auth is None
+        or getattr(auth.user, "role", None) not in {"admin", "superadmin"}
+        or not (auth.user.mfa_enabled and auth.session.mfa_verified_at)
     ):
         raise ForbiddenError("Недостаточно прав", code="permission_denied")
     orgs = await organization_service.list_organizations(
@@ -65,7 +69,11 @@ async def update_organization(
 
 
 @router.post("/{public_id}/verify")
-async def verify_organization(public_id: uuid.UUID, auth: CurrentAuth, db: DbSession) -> dict:
+async def verify_organization(
+    public_id: uuid.UUID,
+    auth: Annotated[AuthContext, Depends(permission_required("partners:write"))],
+    db: DbSession,
+) -> dict:
     user = auth.user
     org = await organization_service.verify_organization(db, user, public_id)
     return await _owner_payload(db, org)

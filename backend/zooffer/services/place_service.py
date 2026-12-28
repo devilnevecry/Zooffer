@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 
 from zooffer.core.errors import ForbiddenError, NotFoundError, ValidationAppError
-from zooffer.db.models import Place, Profile
+from zooffer.db.models import Place, Profile, User
 from zooffer.schemas.place import PlaceCreateRequest, PlaceModerateRequest, PlaceUpdateRequest
 
 EARTH_RADIUS_KM = 6371.0
@@ -70,7 +70,11 @@ async def create_place(db, user, payload: PlaceCreateRequest) -> Place:
 
 
 async def get_place(db, public_id):
-    return await _get_place(db, public_id)
+    record = await _get_place(db, public_id)
+    owner = await db.get(User, record.reporter_id)
+    if record.status != "approved" or owner is None or owner.status != "active":
+        raise NotFoundError("Материал не найден", code="place_not_found")
+    return record
 
 
 async def update_place(db, user, public_id, payload: PlaceUpdateRequest) -> Place:
@@ -129,7 +133,11 @@ async def list_places(
     status: str = "approved",
     limit: int = 100,
 ) -> list[Place]:
-    query = select(Place).where(Place.status == status)
+    query = (
+        select(Place)
+        .join(User, User.id == Place.reporter_id)
+        .where(Place.status == status, User.status == "active")
+    )
     if category:
         query = query.where(Place.category == category)
     places = (await db.scalars(query)).all()

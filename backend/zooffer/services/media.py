@@ -18,6 +18,7 @@ ALLOWED_FORMATS = ("JPEG", "PNG", "WEBP")
 MAX_IMAGES_PER_ANIMAL = 10
 FULL_SIZE = (1600, 2000)
 THUMB_SIZE = (640, 800)
+_IMAGE_LIMITER = anyio.CapacityLimiter(2)
 
 
 class MediaStorage(Protocol):
@@ -141,20 +142,22 @@ def _validate_and_normalise(content: bytes) -> Image.Image:
     try:
         # Limit decoder selection at both opens, before parsing untrusted files.
         # In particular, unsupported TIFF input must never reach its decoder.
-        image = Image.open(io.BytesIO(content), formats=ALLOWED_FORMATS)
-        image.verify()
-        image = Image.open(io.BytesIO(content), formats=ALLOWED_FORMATS)
+        with Image.open(io.BytesIO(content), formats=ALLOWED_FORMATS) as image:
+            width, height = image.size
+            if width <= 0 or height <= 0 or width * height > settings.max_image_pixels:
+                raise ValidationAppError("Слишком большое изображение", code="image_too_large")
+            if width < 200 or height < 200:
+                raise ValidationAppError("Изображение слишком маленькое", code="image_too_small")
+            if getattr(image, "is_animated", False):
+                raise ValidationAppError("Используйте статическое фото", code="invalid_image")
+            image.verify()
+        with Image.open(io.BytesIO(content), formats=ALLOWED_FORMATS) as image:
+            # Convert while the decoder is open, then release the original stream.
+            return ImageOps.exif_transpose(image).convert("RGB")
+    except ValidationAppError:
+        raise
     except Exception as exc:
         raise ValidationAppError(INVALID_IMAGE_MESSAGE, code="invalid_image") from exc
-    if image.format not in ALLOWED_FORMATS:
-        raise ValidationAppError(INVALID_IMAGE_MESSAGE, code="invalid_image")
-    width, height = image.size
-    if width <= 0 or height <= 0 or width * height > settings.max_image_pixels:
-        raise ValidationAppError("Слишком большое изображение", code="image_too_large")
-    if width < 200 or height < 200:
-        raise ValidationAppError("Изображение слишком маленькое", code="image_too_small")
-    # Re-encoding below strips EXIF/GPS and any embedded payloads.
-    return ImageOps.exif_transpose(image).convert("RGB")
 
 
 def _fit(image: Image.Image, size: tuple[int, int]) -> Image.Image:
@@ -179,7 +182,9 @@ def _process_bytes(content: bytes) -> tuple[Image.Image, bytes, bytes]:
 
 async def process_and_store_image(content: bytes, *, prefix: str = "animals") -> ProcessedImage:
     # Pillow decodes/encodes synchronously; keep the event loop responsive.
-    full, full_bytes, thumb_bytes = await anyio.to_thread.run_sync(_process_bytes, content)
+    full, full_bytes, thumb_bytes = await anyio.to_thread.run_sync(
+        _process_bytes, content, limiter=_IMAGE_LIMITER
+    )
     token = uuid.uuid4().hex
     base = f"{prefix}/{token[:2]}/{token}"
     full_key = f"{base}/full.webp"

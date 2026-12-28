@@ -92,12 +92,36 @@ class Report(Base, UUIDPrimaryKey):
 
     __table_args__ = (
         CheckConstraint(
-            "target_type in ('listing','animal','message','user')", name="target_type_valid"
+            "target_type in ('listing','animal','message','user','place','organization','service',"
+            "'shop','product','story','story_comment','video','event','question','answer',"
+            "'channel','channel_post','lost')",
+            name="target_type_valid",
         ),
         CheckConstraint(
             "status in ('open','in_review','resolved','dismissed')", name="status_valid"
         ),
         Index("ix_reports_status_created", "status", "created_at"),
+    )
+
+
+class ContentReview(Base):
+    """A separate review decision from an owner's requested publication status."""
+
+    __tablename__ = "content_reviews"
+
+    target_type: Mapped[str] = mapped_column(String(24), primary_key=True)
+    target_public_id: Mapped[UUID] = mapped_column(primary_key=True)
+    owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)
+    reason: Mapped[str] = mapped_column(String(1000), default="", nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (
+        CheckConstraint("status in ('pending','approved','rejected')", name="status_valid"),
+        Index("ix_content_reviews_status_updated", "status", "updated_at"),
+        Index("ix_content_reviews_owner", "owner_id"),
     )
 
 

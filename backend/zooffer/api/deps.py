@@ -12,7 +12,7 @@ from zooffer.core.enums import UserRole
 from zooffer.core.errors import ForbiddenError, UnauthorizedError
 from zooffer.core.security import csrf_token_for, hash_ip, verify_csrf
 from zooffer.db.session import get_db
-from zooffer.services.auth_service import AuthContext, resolve_session
+from zooffer.services.auth_service import AuthContext, is_onboarded, resolve_session
 
 DbSession = Annotated[AsyncSession, Depends(get_db)]
 
@@ -21,11 +21,8 @@ MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 
 def client_ip(request: Request) -> str | None:
-    if settings.environment in {"dev", "test"} and request.client:
-        return request.client.host
-    forwarded = request.headers.get("X-Forwarded-For")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
+    # The ASGI server may trust an explicitly configured reverse-proxy peer.
+    # Never parse client-controlled X-Forwarded-For inside the application.
     return request.client.host if request.client else None
 
 
@@ -55,15 +52,20 @@ def check_origin(request: Request) -> None:
     if not origin:
         return
     allowed = {
-        urlparse(settings.app_base_url).netloc,
-        urlparse(settings.api_base_url).netloc,
-        "localhost:3000",
-        "localhost:8000",
-        "127.0.0.1:3000",
-        "127.0.0.1:8000",
-        "testserver",
+        f"{urlparse(url).scheme}://{urlparse(url).netloc}"
+        for url in (settings.app_base_url, settings.api_base_url, settings.public_api_url)
     }
-    if urlparse(origin).netloc not in allowed:
+    if not settings.is_production:
+        allowed.update(
+            {
+                "http://localhost:3000",
+                "http://localhost:8000",
+                "http://127.0.0.1:3000",
+                "http://127.0.0.1:8000",
+                "http://testserver",
+            }
+        )
+    if origin not in allowed:
         raise ForbiddenError("Запрос отклонён: неверный источник", code="origin_rejected")
 
 
@@ -86,10 +88,35 @@ async def require_user_csrf(
     return auth
 
 
+async def require_active_session(
+    request: Request,
+    auth: Annotated[AuthContext, Depends(require_user_csrf)],
+    db: DbSession,
+) -> AuthContext:
+    if auth.user.mfa_enabled and not auth.session.mfa_verified_at:
+        raise ForbiddenError("Подтвердите двухфакторный код", code="mfa_required")
+    if not await is_onboarded(db, auth.user):
+        raise ForbiddenError(
+            "Завершите регистрацию и подтвердите правила", code="onboarding_required"
+        )
+    return auth
+
+
+async def require_mfa_if_enrolled(
+    request: Request,
+    auth: Annotated[AuthContext, Depends(require_user_csrf)],
+) -> AuthContext:
+    if auth.user.mfa_enabled and not auth.session.mfa_verified_at:
+        raise ForbiddenError("Подтвердите двухфакторный код", code="mfa_required")
+    return auth
+
+
 def permission_required(permission: str) -> Callable[..., Awaitable[AuthContext]]:
     """Central RBAC dependency. Every admin endpoint declares a permission here."""
 
-    async def dependency(auth: Annotated[AuthContext, Depends(require_user_csrf)]) -> AuthContext:
+    async def dependency(
+        auth: Annotated[AuthContext, Depends(require_active_session)],
+    ) -> AuthContext:
         roles = {
             "admin:dashboard": {UserRole.MODERATOR, UserRole.ADMIN, UserRole.SUPERADMIN},
             "moderation:read": {UserRole.MODERATOR, UserRole.ADMIN, UserRole.SUPERADMIN},
@@ -118,5 +145,6 @@ def auth_csrf_token(auth: AuthContext) -> str:
     return csrf_token_for(auth.token)
 
 
-CurrentAuth = Annotated[AuthContext, Depends(require_user_csrf)]
+CurrentAuth = Annotated[AuthContext, Depends(require_active_session)]
+DeletionAuth = Annotated[AuthContext, Depends(require_mfa_if_enrolled)]
 OptionalAuth = Annotated[AuthContext | None, Depends(get_auth_optional)]

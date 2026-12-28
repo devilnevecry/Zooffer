@@ -15,7 +15,7 @@ from zooffer.schemas.lost import (
     LostReportUpdateRequest,
     LostSightingCreateRequest,
 )
-from zooffer.services import notification_service
+from zooffer.services import content_review, notification_service
 
 EARTH_RADIUS_KM = 6371.0
 
@@ -76,13 +76,17 @@ async def create_report(db: AsyncSession, user, payload: LostReportCreateRequest
         radius_km=payload.radius_km,
     )
     db.add(report)
+    await content_review.queue(db, "lost", report)
     await db.commit()
     await db.refresh(report)
     return report
 
 
 async def get_report(db: AsyncSession, public_id: UUID) -> LostReport:
-    return await _get_report(db, public_id)
+    report = await _get_report(db, public_id)
+    if report.status not in {"searching", "found"}:
+        raise NotFoundError("Объявление не найдено", code="lost_report_not_found")
+    return await content_review.require_visible(db, "lost", report)
 
 
 async def update_report(
@@ -126,6 +130,7 @@ async def update_report(
             report.found_at = datetime.now(UTC)
         if payload.status == "closed" and report.closed_at is None:
             report.closed_at = datetime.now(UTC)
+    await content_review.queue(db, "lost", report)
     await db.commit()
     await db.refresh(report)
     return report
@@ -152,7 +157,10 @@ async def list_reports(
     status: str = "searching",
     limit: int = 50,
 ) -> list[LostReport]:
-    query = select(LostReport).where(LostReport.status == status)
+    query = select(LostReport).where(
+        LostReport.status == status,
+        content_review.filter_approved("lost", LostReport.public_id),
+    )
     reports = (await db.scalars(query)).all()
     if latitude is not None and longitude is not None and radius_km is not None:
         filtered = []
@@ -160,7 +168,10 @@ async def list_reports(
             if r.last_seen_latitude is None or r.last_seen_longitude is None:
                 continue
             dist = _haversine_km(
-                latitude, longitude, float(r.last_seen_latitude), float(r.last_seen_longitude)
+                latitude,
+                longitude,
+                round(float(r.last_seen_latitude), 2),
+                round(float(r.last_seen_longitude), 2),
             )
             if dist <= radius_km:
                 filtered.append(r)
@@ -175,6 +186,8 @@ async def add_sighting(
     report = await _get_report(db, public_id)
     if report.status == "closed":
         raise ValidationAppError("Объявление закрыто", code="report_closed")
+    await content_review.require_visible(db, "lost", report)
+    await db.scalar(select(LostReport.id).where(LostReport.id == report.id).with_for_update())
     # idempotency
     if payload.request_id:
         existing = await db.scalar(
@@ -211,8 +224,10 @@ async def add_sighting(
     return sighting, False
 
 
-async def list_sightings(db: AsyncSession, public_id: UUID) -> list[LostSighting]:
+async def list_sightings(db: AsyncSession, public_id: UUID, user_id: UUID) -> list[LostSighting]:
     report = await _get_report(db, public_id)
+    if report.reporter_id != user_id:
+        raise NotFoundError("Объявление не найдено", code="lost_report_not_found")
     sightings = (
         await db.scalars(
             select(LostSighting)
@@ -241,13 +256,15 @@ async def report_to_public(db: AsyncSession, report: LostReport) -> dict:
         "title": report.title,
         "description": report.description,
         "last_seen_at": report.last_seen_at,
-        "last_seen_latitude": float(report.last_seen_latitude)
+        "last_seen_latitude": round(float(report.last_seen_latitude), 2)
         if report.last_seen_latitude is not None
         else None,
-        "last_seen_longitude": float(report.last_seen_longitude)
+        "last_seen_longitude": round(float(report.last_seen_longitude), 2)
         if report.last_seen_longitude is not None
         else None,
-        "last_seen_description": report.last_seen_description,
+        "last_seen_description": None
+        if content_review.required()
+        else report.last_seen_description,
         "radius_km": report.radius_km,
         "found_at": report.found_at,
         "closed_at": report.closed_at,

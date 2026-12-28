@@ -5,6 +5,7 @@ import uuid
 from fastapi import APIRouter, Query
 
 from zooffer.api.deps import CurrentAuth, DbSession
+from zooffer.core.rate_limit import limiter
 from zooffer.db.models import Animal
 from zooffer.schemas.lost import (
     LostReportCreateRequest,
@@ -28,6 +29,7 @@ async def create_lost_report(
     db: DbSession,
 ) -> dict:
     user = auth.user
+    await limiter.hit(f"lost-create:{user.id}", limit=5, window_seconds=86400)
     report = await lost_service.create_report(db, user, payload)
     return await _owner_payload(db, report)
 
@@ -35,11 +37,11 @@ async def create_lost_report(
 @router.get("")
 async def list_lost_reports(
     db: DbSession,
-    latitude: float | None = Query(default=None),
-    longitude: float | None = Query(default=None),
-    radius_km: float | None = Query(default=None),
-    status: str = Query(default="searching"),
-    limit: int = Query(default=50, le=200),
+    latitude: float | None = Query(default=None, ge=-90, le=90),
+    longitude: float | None = Query(default=None, ge=-180, le=180),
+    radius_km: float | None = Query(default=None, ge=1, le=100),
+    status: str = Query(default="searching", pattern="^(searching|found)$"),
+    limit: int = Query(default=50, ge=1, le=200),
 ) -> LostReportListResponse:
     reports = await lost_service.list_reports(
         db, latitude=latitude, longitude=longitude, radius_km=radius_km, status=status, limit=limit
@@ -89,6 +91,7 @@ async def add_sighting(
     db: DbSession,
 ) -> dict:
     user = auth.user
+    await limiter.hit(f"lost-sighting:{user.id}", limit=20, window_seconds=3600)
     sighting, idempotent = await lost_service.add_sighting(db, user, public_id, payload)
     return {
         "id": sighting.id,
@@ -102,8 +105,10 @@ async def add_sighting(
 
 
 @router.get("/{public_id}/sightings")
-async def list_sightings(public_id: uuid.UUID, db: DbSession) -> LostSightingListResponse:
-    sightings = await lost_service.list_sightings(db, public_id)
+async def list_sightings(
+    public_id: uuid.UUID, auth: CurrentAuth, db: DbSession
+) -> LostSightingListResponse:
+    sightings = await lost_service.list_sightings(db, public_id, auth.user.id)
     items = [
         LostSightingView(
             id=s.id,

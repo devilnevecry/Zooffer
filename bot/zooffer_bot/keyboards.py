@@ -75,13 +75,35 @@ def main_menu(mini_app_url: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def consent_keyboard() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text="Принимаю условия", callback_data=pack("onb", "accept"))],
-            [InlineKeyboardButton(text="Отмена", callback_data=pack("onb", "cancel"))],
+def consent_keyboard(public_url: str | None = None) -> InlineKeyboardMarkup:
+    from zooffer.config import settings
+
+    base = (public_url or settings.app_base_url).rstrip("/")
+    rows: list[list[InlineKeyboardButton]] = []
+    if base.startswith("https://"):
+        rows.extend(
+            [
+                [
+                    InlineKeyboardButton(
+                        text="Пользовательское соглашение", url=f"{base}/legal/terms"
+                    )
+                ],
+                [
+                    InlineKeyboardButton(
+                        text="Политика конфиденциальности", url=f"{base}/legal/privacy"
+                    )
+                ],
+            ]
+        )
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text="Принимаю условия и подтверждаю 18+", callback_data=pack("onb", "accept")
+            )
         ]
     )
+    rows.append([InlineKeyboardButton(text="Отмена", callback_data=pack("onb", "cancel"))])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def link_confirm_keyboard() -> InlineKeyboardMarkup:
@@ -386,12 +408,6 @@ def payment_method_keyboard(
                 InlineKeyboardButton(
                     text=f"⭐ Оплатить звёздами · {stars_amount}★",
                     callback_data=pack("buystars", "plan", code, str(months)),
-                )
-            ],
-            [
-                InlineKeyboardButton(
-                    text="💎 Оплатить криптой (USDT, TON)",
-                    callback_data=pack("buycrypto", "plan", code, str(months)),
                 )
             ],
             [

@@ -251,7 +251,7 @@ async def add_photo(
 
 
 async def publish_listing(db: AsyncSession, user: User, public_id: UUID) -> Listing:
-    return await listing_service.publish_listing(db, user, public_id)
+    return await listing_service.publish_listing(db, user, public_id, source="telegram")
 
 
 async def pause_listing(db: AsyncSession, user: User, public_id: UUID) -> Listing:
@@ -316,10 +316,21 @@ async def confirm_stars_payment(
 
 
 async def validate_stars_precheckout(
-    db: AsyncSession, *, payload: str, total_amount: int
+    db: AsyncSession,
+    *,
+    payload: str,
+    total_amount: int,
+    telegram_user_id: int,
+    query_id: str,
+    currency: str,
 ) -> PaymentOrder:
     return await billing_service.validate_stars_precheckout(
-        db, payload=payload, total_amount=total_amount
+        db,
+        payload=payload,
+        total_amount=total_amount,
+        telegram_user_id=telegram_user_id,
+        query_id=query_id,
+        currency=currency,
     )
 
 

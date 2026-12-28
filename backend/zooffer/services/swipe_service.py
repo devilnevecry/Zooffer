@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from zooffer.core.enums import Entitlement, SwipeAction, SwipeSource
 from zooffer.core.errors import ConflictError, ForbiddenError, NotFoundError, ValidationAppError
 from zooffer.core.metrics import MATCHES, SWIPES
+from zooffer.core.utils import quota_date, utcnow
 from zooffer.db.models import (
     Animal,
     Block,
@@ -25,6 +26,7 @@ from zooffer.db.models import (
 from zooffer.schemas.discovery import SwipeResponse
 from zooffer.services import listing_service, quota_service
 from zooffer.services.entitlements import get_entitlements
+from zooffer.services.messaging_service import lock_user_pair
 
 
 async def _blocked_between(db: AsyncSession, a: UUID, b: UUID) -> bool:
@@ -42,7 +44,13 @@ async def _load_target(db: AsyncSession, listing_public_id: UUID) -> tuple[Listi
         await db.execute(
             select(Listing, Animal)
             .join(Animal, Animal.id == Listing.animal_id)
-            .where(Listing.public_id == listing_public_id)
+            .join(User, User.id == Listing.owner_id)
+            .where(
+                Listing.public_id == listing_public_id,
+                *listing_service.listing_visibility_filters(utcnow()),
+                Animal.archived_at.is_(None),
+                User.status == "active",
+            )
         )
     ).first()
     if row is None:
@@ -168,6 +176,7 @@ async def swipe(
         raise NotFoundError("Объявление больше не доступно", code="listing_not_found")
     if target_listing.owner_id == user.id:
         raise ValidationAppError("Нельзя оценивать собственное объявление", code="own_listing")
+    await lock_user_pair(db, user.id, target_listing.owner_id)
     if await _blocked_between(db, user.id, target_listing.owner_id):
         raise ForbiddenError("Действие недоступно", code="blocked")
 
@@ -175,6 +184,11 @@ async def swipe(
         select(Swipe).where(Swipe.user_id == user.id, Swipe.request_id == request_id)
     )
     if existing_request is not None:
+        if (
+            existing_request.target_id != target_listing.id
+            or existing_request.action != action.value
+        ):
+            raise ConflictError("Ключ запроса уже использован", code="idempotency_conflict")
         quota = await quota_service.get_quota(db, user.id)
         existing_match = await _find_match_for_swipe(db, user.id, target_animal.id)
         existing_conversation = (
@@ -291,6 +305,7 @@ async def undo_last_swipe(db: AsyncSession, user: User) -> quota_service.QuotaSt
     entitlements = await get_entitlements(db, user.id)
     if Entitlement.UNDO not in entitlements:
         raise ForbiddenError("Отмена доступна по подписке", code="entitlement_required")
+    await db.scalar(select(User.id).where(User.id == user.id).with_for_update())
     last = await db.scalar(
         select(Swipe)
         .where(Swipe.user_id == user.id, Swipe.target_kind == "listing")
@@ -306,16 +321,16 @@ async def undo_last_swipe(db: AsyncSession, user: User) -> quota_service.QuotaSt
                 "Нельзя отменить действие: по нему уже создано совпадение", code="match_exists"
             )
     if last.consumed_quota:
-        await quota_service.restore_quota(db, user.id)
+        await quota_service.restore_quota(db, user.id, used_on=quota_date(last.created_at))
     await db.delete(last)
     await db.commit()
     return await quota_service.get_quota(db, user.id)
 
 
 async def add_favorite(db: AsyncSession, user: User, listing_public_id: UUID) -> None:
-    listing = await db.scalar(select(Listing).where(Listing.public_id == listing_public_id))
-    if listing is None or listing.status != listing_service.PUBLISHED:
-        raise NotFoundError("Объявление не найдено", code="listing_not_found")
+    listing, _animal = await _load_target(db, listing_public_id)
+    if await _blocked_between(db, user.id, listing.owner_id):
+        raise ForbiddenError("Действие недоступно", code="blocked")
     stmt = (
         pg_insert(Favorite)
         .values(id=uuid4(), user_id=user.id, listing_id=listing.id)
@@ -341,7 +356,19 @@ async def list_favorites(db: AsyncSession, user: User) -> list[tuple[Listing, An
             select(Listing, Animal)
             .join(Animal, Animal.id == Listing.animal_id)
             .join(Favorite, Favorite.listing_id == Listing.id)
-            .where(Favorite.user_id == user.id)
+            .join(User, User.id == Listing.owner_id)
+            .where(
+                Favorite.user_id == user.id,
+                *listing_service.listing_visibility_filters(utcnow()),
+                Animal.archived_at.is_(None),
+                User.status == "active",
+                Listing.owner_id.notin_(
+                    select(Block.blocked_id).where(Block.blocker_id == user.id)
+                ),
+                Listing.owner_id.notin_(
+                    select(Block.blocker_id).where(Block.blocked_id == user.id)
+                ),
+            )
             .order_by(Favorite.created_at.desc())
         )
     ).all()

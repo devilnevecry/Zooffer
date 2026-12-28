@@ -92,13 +92,16 @@ async def payment_webhook(provider_name: str, request: Request, db: DbSession) -
     """Provider callback endpoint. Authenticity is checked per provider."""
     ip = client_ip(request) or "unknown"
     await limiter.hit(f"payment-webhook:{ip}", limit=600, window_seconds=60)
-    body = await request.body()
+    chunks = bytearray()
+    async for chunk in request.stream():
+        if len(chunks) + len(chunk) > MAX_WEBHOOK_BYTES:
+            raise ValidationAppError(
+                "Уведомление платёжной системы слишком большое", code="webhook_too_large"
+            )
+        chunks.extend(chunk)
+    body = bytes(chunks)
     if not body:
         raise ValidationAppError("Пустое уведомление платёжной системы", code="empty_webhook")
-    if len(body) > MAX_WEBHOOK_BYTES:
-        raise ValidationAppError(
-            "Уведомление платёжной системы слишком большое", code="webhook_too_large"
-        )
     result = await billing_service.process_webhook(db, provider_name, dict(request.headers), body)
     if provider_name.lower() == "robokassa":
         # Robokassa expects the literal body ``OK<InvId>`` to mark the ResultURL

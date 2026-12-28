@@ -533,6 +533,9 @@ async def _send_publish_checklist(
     data: dict,
 ) -> None:
     await state.set_state(ListingWizard.confirm)
+    await state.update_data(
+        publish_listing_id=str(listing_public_id), publish_policy_version="2026-12-pilot"
+    )
     title = str(data.get("listing_title") or "объявление")
     await message.answer(
         texts.publish_checklist_text(title),
@@ -651,6 +654,16 @@ async def listing_callback(
             )
             return
         if action == "pubok":
+            confirmation = await state.get_data()
+            if (
+                await state.get_state() != ListingWizard.confirm.state
+                or confirmation.get("publish_listing_id") != str(listing_public_id)
+                or confirmation.get("publish_policy_version") != "2026-12-pilot"
+            ):
+                await safe_callback_answer(
+                    callback, "Сначала подтвердите актуальные правила.", show_alert=True
+                )
+                return
             listing = await services.publish_listing(db, user, listing_public_id)
             await state.clear()
             await safe_callback_answer(callback, "Готово")

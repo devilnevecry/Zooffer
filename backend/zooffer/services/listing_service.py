@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import Select, and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from zooffer.config import settings
 from zooffer.core.enums import ListingPurpose, ListingStatus, Sex, Species
 from zooffer.core.errors import NotFoundError, ValidationAppError
 from zooffer.core.utils import (
@@ -22,6 +23,7 @@ from zooffer.db.models import (
     Animal,
     AnimalDocument,
     AnimalPhoto,
+    AuditLog,
     Block,
     Breed,
     City,
@@ -66,6 +68,46 @@ PROHIBITED_TERMS = (
     " endangered ",
 )
 LISTING_LIFETIME = timedelta(days=60)
+
+
+def commercial_listing_allowed(purpose: str) -> bool:
+    """Demo/test retain all features; production commercial categories need opt-in."""
+    return (
+        not settings.is_production
+        or settings.enable_animal_commercial_listings
+        or purpose in {ListingPurpose.ADOPTION.value, ListingPurpose.REHOMING.value}
+    )
+
+
+def listing_visibility_filters(now: datetime) -> list[Any]:
+    conditions: list[Any] = [
+        Listing.status == PUBLISHED,
+        Listing.deleted_at.is_(None),
+        or_(Listing.expires_at.is_(None), Listing.expires_at > now),
+    ]
+    if settings.is_production and not settings.enable_animal_commercial_listings:
+        conditions.append(
+            Listing.purpose.in_(
+                [
+                    ListingPurpose.ADOPTION.value,
+                    ListingPurpose.REHOMING.value,
+                ]
+            )
+        )
+    return conditions
+
+
+async def requeue_animal_listings(db: AsyncSession, animal_id: UUID) -> None:
+    """Any change to a visible animal must be reviewed again."""
+    await db.execute(
+        update(Listing)
+        .where(Listing.animal_id == animal_id, Listing.status == PUBLISHED)
+        .values(
+            status=ListingStatus.PENDING_MODERATION.value,
+            published_at=None,
+            moderation_reason="Анкета изменена; повторная проверка",
+        )
+    )
 
 
 def display_name(profile: Profile | None) -> str | None:
@@ -171,6 +213,10 @@ async def add_animal_photo(
     sanitisation are identical across channels.
     """
     animal = await _get_owned_animal(db, user.id, animal_public_id)
+    # Serialize the per-animal limit, including concurrent web/bot upload.
+    await db.scalar(select(Animal.id).where(Animal.id == animal.id).with_for_update())
+    if animal.archived_at is not None:
+        raise ValidationAppError("Анкета архивирована", code="animal_archived")
     count = await db.scalar(
         select(func.count()).select_from(AnimalPhoto).where(AnimalPhoto.animal_id == animal.id)
     )
@@ -193,6 +239,8 @@ async def add_animal_photo(
         alt_text=animal.name,
     )
     db.add(photo)
+    if settings.is_production or settings.manual_listing_review:
+        await requeue_animal_listings(db, animal.id)
     await db.commit()
     return photo
 
@@ -214,9 +262,13 @@ async def update_animal(
         if key == "name" and value is not None:
             value = normalize_whitespace(value)
         setattr(animal, key, value)
+    if animal.has_pedigree and not animal.pedigree_registry:
+        raise ValidationAppError("Укажите реестр родословной", code="pedigree_registry_required")
     if animal.has_pedigree is False:
         animal.pedigree_registry = None
         animal.pedigree_number = None
+    if changes and (settings.is_production or settings.manual_listing_review):
+        await requeue_animal_listings(db, animal.id)
     await db.commit()
     await db.refresh(animal)
     return animal
@@ -296,6 +348,16 @@ async def update_listing(
         changes["region_id"] = region_id
     for key, value in changes.items():
         setattr(listing, key, value)
+    if listing.purpose == ListingPurpose.ADOPTION.value and listing.price_kopecks:
+        raise ValidationAppError(
+            "Для передачи в добрые руки цена не указывается", code="adoption_price"
+        )
+    if (
+        listing.purpose == ListingPurpose.SALE.value
+        and listing.price_kopecks is None
+        and not listing.negotiable
+    ):
+        raise ValidationAppError("Укажите цену или договорную стоимость", code="missing_price")
     await db.commit()
     await db.refresh(listing)
     return listing
@@ -325,12 +387,33 @@ def _quality_score(listing: Listing, photo_count: int, animal: Animal) -> int:
 
 
 def _moderation_issues(listing: Listing, animal: Animal) -> list[str]:
-    issues = find_contact_matches(listing.title + " " + listing.description)
-    text = (listing.title + " " + listing.description).lower()
+    public_text = " ".join(
+        str(value or "")
+        for value in (
+            listing.title,
+            listing.description,
+            animal.name,
+            animal.breed_text,
+            animal.colour,
+            animal.pedigree_registry,
+            animal.health_notes,
+            animal.description,
+        )
+    )
+    issues = find_contact_matches(public_text)
+    text = public_text.casefold()
     for term in PROHIBITED_TERMS:
         if term in text:
             issues.append("prohibited_content")
             break
+    if not commercial_listing_allowed(listing.purpose):
+        issues.append("commercial_pilot_disabled")
+    if (
+        settings.is_production
+        and listing.purpose in {ListingPurpose.ADOPTION.value, ListingPurpose.REHOMING.value}
+        and (listing.price_kopecks or listing.negotiable)
+    ):
+        issues.append("free_adoption_required")
     is_sale = listing.purpose == ListingPurpose.SALE.value
     if is_sale and not listing.price_kopecks and not listing.negotiable:
         issues.append("missing_price")
@@ -339,7 +422,9 @@ def _moderation_issues(listing: Listing, animal: Animal) -> list[str]:
     return issues
 
 
-async def publish_listing(db: AsyncSession, user: User, public_id: UUID) -> Listing:
+async def publish_listing(
+    db: AsyncSession, user: User, public_id: UUID, *, source: str = "web"
+) -> Listing:
     listing = await _get_owned_listing(db, user.id, public_id)
     if listing.status not in {
         ListingStatus.DRAFT.value,
@@ -360,16 +445,29 @@ async def publish_listing(db: AsyncSession, user: User, public_id: UUID) -> List
     issues = _moderation_issues(listing, animal)
     listing.quality_score = _quality_score(listing, int(photo_count), animal)
     listing.moderated_at = utcnow()
-    if issues:
+    if issues or settings.is_production or settings.manual_listing_review:
         listing.status = ListingStatus.PENDING_MODERATION.value
-        listing.moderation_reason = "Объявление отправлено на проверку: " + ", ".join(
-            sorted(set(issues))
+        listing.moderation_reason = (
+            "Объявление отправлено на проверку: " + ", ".join(sorted(set(issues)))
+            if issues
+            else "Объявление ожидает ручной проверки"
         )
     else:
         listing.status = PUBLISHED
         listing.moderation_reason = None
         listing.published_at = utcnow()
         listing.expires_at = utcnow() + LISTING_LIFETIME
+    db.add(
+        AuditLog(
+            id=uuid4(),
+            actor_id=user.id,
+            actor_role=user.role,
+            action="listing.publish_requested",
+            object_type="listing",
+            object_id=str(listing.public_id),
+            metadata_json={"policy_version": "2026-12-pilot", "source": source},
+        )
+    )
     await db.commit()
     await db.refresh(listing)
     return listing
@@ -390,7 +488,7 @@ async def renew_listing(db: AsyncSession, user: User, public_id: UUID) -> Listin
     listing = await _get_owned_listing(db, user.id, public_id)
     if listing.status not in {ListingStatus.EXPIRED.value, ListingStatus.PAUSED.value}:
         raise ValidationAppError("Продлить можно истёкшее или приостановленное объявление")
-    return await publish_listing(db, user, public_id)
+    return await publish_listing(db, user, public_id, source="web_renewal")
 
 
 async def archive_listing(db: AsyncSession, user: User, public_id: UUID) -> Listing:
@@ -484,11 +582,7 @@ def decode_cursor(cursor: str) -> dict[str, Any]:
 
 
 def _apply_filters(stmt: Select, filters: ListingFilters, now: datetime) -> Select:
-    stmt = stmt.where(
-        Listing.status == PUBLISHED,
-        Listing.deleted_at.is_(None),
-        or_(Listing.expires_at.is_(None), Listing.expires_at > now),
-    )
+    stmt = stmt.where(*listing_visibility_filters(now))
     if filters.q:
         tsquery = func.websearch_to_tsquery("russian", filters.q)
         stmt = stmt.where(
@@ -539,6 +633,7 @@ def _base_public_query() -> Select:
         .outerjoin(Profile, Profile.user_id == Listing.owner_id)
         .outerjoin(City, City.id == Listing.city_id)
         .outerjoin(Region, Region.id == Listing.region_id)
+        .where(Animal.archived_at.is_(None), User.status == "active")
     )
 
 
@@ -693,9 +788,7 @@ async def search_public_listings(
 
 async def get_public_listing(db: AsyncSession, slug_or_id: str) -> PublicListingView:
     stmt = _base_public_query().where(
-        Listing.status == PUBLISHED,
-        Listing.deleted_at.is_(None),
-        or_(Listing.expires_at.is_(None), Listing.expires_at > utcnow()),
+        *listing_visibility_filters(utcnow()),
         or_(Listing.slug == slug_or_id, Listing.public_id == _try_uuid(slug_or_id)),
     )
     row = (await db.execute(stmt)).first()
@@ -781,10 +874,12 @@ async def get_featured_listings(db: AsyncSession, limit: int = 8) -> list[Public
 async def get_categories(db: AsyncSession) -> list[dict[str, Any]]:
     rows = await db.execute(
         select(Listing.purpose, func.count())
+        .join(Animal, Animal.id == Listing.animal_id)
+        .join(User, User.id == Listing.owner_id)
         .where(
-            Listing.status == PUBLISHED,
-            Listing.deleted_at.is_(None),
-            or_(Listing.expires_at.is_(None), Listing.expires_at > utcnow()),
+            *listing_visibility_filters(utcnow()),
+            Animal.archived_at.is_(None),
+            User.status == "active",
         )
         .group_by(Listing.purpose)
     )

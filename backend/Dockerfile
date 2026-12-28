@@ -18,6 +18,11 @@ COPY alembic.ini /app/alembic.ini
 
 RUN pip install --no-cache-dir --upgrade pip && pip install --no-cache-dir /app
 
+# Run application and migration processes without root privileges.
+RUN groupadd --gid 10001 zooffer && useradd --uid 10001 --gid 10001 --no-create-home zooffer \
+    && mkdir -p /data/media && chown -R 10001:10001 /data/media
+USER 10001:10001
+
 EXPOSE 8000
 
 CMD ["uvicorn", "zooffer.main:app", "--host", "0.0.0.0", "--port", "8000"]

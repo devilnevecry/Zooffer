@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 
 from zooffer.core.errors import ForbiddenError, NotFoundError, ValidationAppError
 from zooffer.db.models import Event, EventAttendee, Profile
+from zooffer.services import content_review
 
 EVENTTYPES = {"meetup", "show", "training", "webinar", "other"}
 
@@ -46,6 +47,7 @@ async def create_event(db, user, payload) -> Event:
         status="draft",
     )
     db.add(e)
+    await content_review.queue(db, "event", e)
     await db.commit()
     await db.refresh(e)
     return e
@@ -77,6 +79,7 @@ async def update_event(db, user, public_id, payload) -> Event:
         if payload.status not in {"draft", "published", "cancelled"}:
             raise ValidationAppError("Некорректный статус", code="invalid_status")
         e.status = payload.status
+    await content_review.queue(db, "event", e)
     await db.commit()
     await db.refresh(e)
     return e
@@ -87,13 +90,15 @@ async def publish_event(db, user, public_id) -> Event:
     if e.organizer_id != user.id:
         raise ForbiddenError("Нет прав", code="forbidden")
     e.status = "published"
+    await content_review.queue(db, "event", e)
     await db.commit()
     await db.refresh(e)
     return e
 
 
 async def rsvp(db, user, public_id, status="going") -> EventAttendee:
-    e = await _get(db, public_id)
+    e = await get_event(db, public_id)
+    await db.scalar(select(Event.id).where(Event.id == e.id).with_for_update())
     if e.status != "published":
         raise ValidationAppError("Событие не опубликовано", code="not_published")
     existing = await db.scalar(
@@ -120,7 +125,9 @@ async def rsvp(db, user, public_id, status="going") -> EventAttendee:
 
 
 async def list_events(db, *, city_id=None, status="published", limit=50):
-    q = select(Event).where(Event.status == status)
+    q = select(Event).where(
+        Event.status == status, content_review.filter_approved("event", Event.public_id)
+    )
     if city_id is not None:
         q = q.where(Event.city_id == city_id)
     rows = (await db.scalars(q)).all()
@@ -129,7 +136,10 @@ async def list_events(db, *, city_id=None, status="published", limit=50):
 
 
 async def get_event(db, public_id):
-    return await _get(db, public_id)
+    event = await _get(db, public_id)
+    if event.status != "published":
+        raise NotFoundError("Событие не найдено", code="event_not_found")
+    return await content_review.require_visible(db, "event", event)
 
 
 async def event_to_public(db, e) -> dict:

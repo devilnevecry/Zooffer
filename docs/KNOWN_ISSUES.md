@@ -1,24 +1,18 @@
-# Known issues
+# Current launch limitations
 
-Updated: 2026-10-25. Severity: Critical / High / Medium / Low.
+The repository is a release candidate for self-deployment. The current pilot source of truth is
+[LAUNCH_READINESS.md](LAUNCH_READINESS.md), not older October implementation reports.
 
-| ID | Severity | Area | Description | Status |
-|---|---|---|---|---|
-| K1 | Low | Tooling | `make` is not installed on the Windows development host; `scripts/ci.ps1` and PowerShell commands are the documented gate | Accepted |
-| K2 | Low | Docs | Static screenshots and a banner are committed; there is no demo GIF or video walkthrough | Open |
-| K3 | Medium | Repo | Remote `main` and tags are pushed, but branch protection, PR checks, milestones and release publication could not be configured or observed without a GitHub API token | Blocked (B1) |
-| K4 | Low | Frontend | Telegram WebApp script loads from telegram.org when the Mini App opens; CSP allowance must be documented | Accepted |
-| K5 | Medium | Testing | No high-parallelism concurrency stress test for swipes/quota | Open |
-| K6 | Low | Quota | No test at the exact Europe/Moscow midnight boundary | Open (partially covered by date-key logic) |
-| K7 | Low | Git | Initial work was committed as a consolidated bootstrap; phase tags start from that commit | Accepted |
-| K8 | High | Telegram | Bot/Mini App live behaviour is unverified without a token and HTTPS domain | Blocked (B2/B3) |
-| K9 | High | Payments | YooKassa adapter has not run against a sandbox shop; unsigned webhooks need IP allow-listing at the proxy | Blocked (B4) |
-| K10 | Medium | Payments | Telegram Stars purchase flow is not implemented; bot and Mini App state that online payment is unavailable and expose no card checkout | Blocked (B5) |
-| K11 | Medium | Reliability | Bot update queue is in-process and non-durable; a durable queue is pending | Open |
-| K12 | Medium | Security | Bandit, gitleaks, `pip-audit` and `npm audit` are clean, but no ZAP baseline or container image scan was run | Open (partially mitigated) |
-| K13 | Medium | e2e | No Playwright/load tests; browser QA was manual | Open |
-| K14 | High | Legal | Legal documents, retention schedule and operator details require qualified review | Blocked (B8) |
-| K15 | Low | Payments | Chargebacks, partial refunds and fiscalisation are not implemented | Open |
-| K16 | Low | Docs | English `README.md` and Russian `README.ru.md` both exist; translation drift is possible | Accepted |
-| K17 | Low | Typing | The bot is excluded from mypy because aiogram's `Message \| InaccessibleMessage` unions need narrowing; the shared backend is clean | Open |
-| K18 | Medium | Media | Only local-disk storage exists; S3-compatible storage and signed private-document URLs are not implemented | Blocked (B9) |
+| Area | Status / remaining work |
+|---|---|
+| Real Telegram | Owner token, BotFather domain, webhook and staging verification required. CI uses mocks, no bot calls in container drill. |
+| Stars | Server-side flow and retry/refund tests implemented; production gate disabled pending actual owner-approved XTR prices, legal terms and owner-run staging purchase/refund. No recurring charges. |
+| Refund reconciliation | Pending refund requests block blind retries; if provider response uncertain, operator must reconcile against Telegram. Legacy duration records require manual entitlement review. |
+| Content | Free rehoming/adoption and moderated community pilot. Animal sale/mating/breeding, physical retail orders off until legal/animal-welfare/merchant review. Video uploads and vet endorsement unavailable until verified pipelines. |
+| Moderation operations | Reports and MFA-protected review queue exist; staffing, appeal SLA and human review still required. Do not promise immediate moderation. |
+| Privacy | Future media no-store and private draft access; prior copies already cached/downloaded cannot be recalled. Operator must purge old CDN if any, configure retention/deletion and data incident procedure. |
+| Dependencies | Pillow 13.0.0 unresolved GHSA-rr9w-vmjp-9cg9 / CVE-2026-137940; vulnerable ImageMath operation not used, TIFF excluded before decoder, bounded image pipeline. CI exception explicitly expires 2027-01-28 or earlier if fix appears. Other advisories fail. |
+| Hosting | Single-host Compose, TLS and private data network provided. Real host/DNS/firewall, production monitoring, load testing and owner-operated backup/restore remain launch gates. |
+| Storage | Local media volume supported; use encrypted off-host backups. Do not publish signed/private-document data or enable unverified S3 workflows. |
+| Legal | Operator identity, privacy/retention, consumer/refund and animal welfare obligations require independent qualified review. Adult self-attestation is not age verification. |
+| Security | Tests and CI do not replace a production penetration test, infrastructure review or incident response team. |

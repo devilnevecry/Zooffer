@@ -9,8 +9,9 @@ Usage (from the repository root):
     .venv\\Scripts\\python scripts\\seed_prod.py
     .venv\\Scripts\\python scripts\\seed_prod.py --stars-plus 1 --stars-premium 1
 
-Prices in Stars are the real charge amount. ``--keep-placeholder`` leaves the
-"price not approved" flag on, which makes production purchases fail closed.
+The default creates unapproved placeholders and never overwrites existing prices.
+Only an explicit ``--approve-prices`` with both owner-approved integer amounts
+enables paid plans; the separate TELEGRAM_STARS_ENABLED launch gate is still required.
 """
 
 from __future__ import annotations
@@ -61,7 +62,7 @@ PLAN_SPECS: list[dict[str, object]] = [
     {
         "code": "premium",
         "name": "Premium",
-        "description": "Всё из Plus, приоритетная модерация и продвижение объявлений.",
+        "description": "Всё из Plus и дополнительные возможности поиска и управления избранным.",
         "price_kopecks": 59900,
         "stars_amount": 1,
         "period_days": 30,
@@ -69,9 +70,7 @@ PLAN_SPECS: list[dict[str, object]] = [
             "unlimited_swipes",
             "undo",
             "see_who_liked",
-            "boost",
             "extended_photos",
-            "priority_moderation",
             "ad_free",
         ],
         "sort_order": 20,
@@ -127,6 +126,13 @@ async def _seed_plans(
             db.add(Plan(**values))  # type: ignore[arg-type]
         else:
             for key, value in values.items():
+                if placeholder and key in {
+                    "stars_amount",
+                    "price_kopecks",
+                    "is_placeholder_price",
+                }:
+                    # A regular deploy must not reset a real price or approval state.
+                    continue
                 setattr(plan, key, value)
     await db.commit()
 
@@ -168,21 +174,33 @@ async def main() -> None:
     parser = argparse.ArgumentParser(
         description="Seed Zooffer production reference data."
     )
-    parser.add_argument("--stars-plus", type=int, default=1)
-    parser.add_argument("--stars-premium", type=int, default=1)
+    parser.add_argument("--stars-plus", type=int)
+    parser.add_argument("--stars-premium", type=int)
+    parser.add_argument(
+        "--approve-prices",
+        action="store_true",
+        help="Explicit owner approval; requires both real Stars prices",
+    )
     parser.add_argument(
         "--keep-placeholder",
         action="store_true",
         help="Keep is_placeholder_price=true so production purchases stay blocked.",
     )
     args = parser.parse_args()
-    if args.stars_plus <= 0 or args.stars_premium <= 0:
-        parser.error("Stars prices must be positive integers")
+    if args.approve_prices and args.keep_placeholder:
+        parser.error("Do not combine --approve-prices and --keep-placeholder")
+    if args.approve_prices:
+        if not args.stars_plus or not args.stars_premium:
+            parser.error("Both owner-approved prices are required")
+        if not 1 <= args.stars_plus < args.stars_premium <= 10000:
+            parser.error("Use ordered Stars prices: 1 <= Plus < Premium <= 10000")
+    elif args.stars_plus is not None or args.stars_premium is not None:
+        parser.error("Set real prices only with explicit --approve-prices")
     try:
         await seed(
-            stars_plus=args.stars_plus,
-            stars_premium=args.stars_premium,
-            placeholder=args.keep_placeholder,
+            stars_plus=args.stars_plus or 1,
+            stars_premium=args.stars_premium or 1,
+            placeholder=not args.approve_prices,
         )
     finally:
         await dispose_engine()

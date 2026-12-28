@@ -6,8 +6,9 @@ from typing import Any
 
 from sqlalchemy import func, select
 
+from zooffer.config import settings
 from zooffer.core.errors import ForbiddenError, NotFoundError, ValidationAppError
-from zooffer.db.models import Profile, ServiceProfile, ServiceReview
+from zooffer.db.models import Profile, ServiceProfile, ServiceReview, User
 from zooffer.schemas.service import (
     ServiceProfileCreateRequest,
     ServiceProfileUpdateRequest,
@@ -92,6 +93,10 @@ async def update_profile(
         profile.formats = payload.formats
     if payload.experience_years is not None:
         profile.experience_years = payload.experience_years
+    if settings.is_production:
+        profile.status = "pending"
+        profile.verified = False
+        profile.verified_at = None
     await db.commit()
     await db.refresh(profile)
     return profile
@@ -118,7 +123,11 @@ async def list_profiles(
     status: str = "approved",
     limit: int = 50,
 ) -> list[ServiceProfile]:
-    q = select(ServiceProfile).where(ServiceProfile.status == status)
+    q = (
+        select(ServiceProfile)
+        .join(User, User.id == ServiceProfile.user_id)
+        .where(ServiceProfile.status == status, User.status == "active")
+    )
     if category:
         q = q.where(ServiceProfile.category == category)
     if city_id is not None:
@@ -131,7 +140,11 @@ async def list_profiles(
 
 
 async def get_profile(db, public_id):
-    return await _get_profile(db, public_id)
+    record = await _get_profile(db, public_id)
+    owner = await db.get(User, record.user_id)
+    if record.status != "approved" or owner is None or owner.status != "active":
+        raise NotFoundError("Материал не найден", code="service_not_found")
+    return record
 
 
 async def add_review(db, user, public_id, payload: ServiceReviewCreateRequest) -> ServiceReview:

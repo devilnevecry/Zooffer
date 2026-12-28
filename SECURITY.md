@@ -52,5 +52,4 @@ re-encoding them. A regression test verifies that TIFF cannot reach its decoder.
 
 These controls reduce exposure to the reported code path; they do not patch Pillow.
 Pillow remains necessary for image normalization, metadata removal, and WebP output.
-The dependency audit therefore remains enabled without an ignore rule. Upgrade to a
-released fixed version when available and rerun the media tests and dependency audit.
+CI retains unmodified audit evidence and emits an explicit warning for this reviewed, unfixed advisory until 2027-01-28. Every other vulnerability, published fix, or review expiry blocks CI. Media regression tests verify TIFF rejection and no ImageMath execution path. This is mitigation, not a vulnerability-free claim.

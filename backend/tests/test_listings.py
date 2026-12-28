@@ -49,7 +49,18 @@ async def test_animal_photo_listing_lifecycle(client: AsyncClient) -> None:
     assert paused.json()["status"] == "paused"
     assert (await client.get(f"/api/v1/public/listings/{listing['slug']}")).status_code == 404
 
-    renewed = await client.post(f"/api/v1/listings/{listing['public_id']}/renew")
+    renew_url = f"/api/v1/listings/{listing['public_id']}/renew"
+    assert (await client.post(renew_url)).status_code == 422
+    renewed = await client.post(
+        renew_url,
+        json={
+            "confirm_adult": True,
+            "confirm_animal_welfare": True,
+            "confirm_photo_rights": True,
+            "confirm_no_prohibited": True,
+            "confirm_accuracy": True,
+        },
+    )
     assert renewed.status_code == 200
     assert renewed.json()["status"] == "published"
 
@@ -218,3 +229,49 @@ async def test_dictionaries_are_public(client: AsyncClient) -> None:
     assert response.status_code == 200
     body = response.json()
     assert set(body) == {"regions", "cities", "breeds"}
+
+
+async def test_media_visibility_revoked_after_listing_hidden(client: AsyncClient) -> None:
+    from urllib.parse import urlparse
+
+    from httpx import ASGITransport
+
+    from zooffer.main import app
+
+    await register(client, "media-owner@example.com")
+    animal = await create_animal(client)
+    photo = await upload_photo(client, animal["public_id"])
+    path = urlparse(photo["url"]).path
+    owner = await client.get(path)
+    assert owner.status_code == 200, owner.text
+    assert owner.headers["cache-control"] == "private, no-store"
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://testserver"
+    ) as visitor:
+        assert (await visitor.get(path)).status_code == 404
+        listing = await create_listing(client, animal["public_id"])
+        await publish_listing(client, listing["public_id"])
+        assert (await visitor.get(path)).status_code == 200
+        await client.post(f"/api/v1/listings/{listing['public_id']}/pause")
+        assert (await visitor.get(path)).status_code == 404
+        assert (await client.get(path)).status_code == 200
+
+
+async def test_photo_reorder_unique_positions_and_invalid_patch(client: AsyncClient) -> None:
+    await register(client, "photo-order@example.com")
+    animal = await create_animal(client)
+    owner_path = f"/api/v1/animals/{animal['public_id']}"
+    assert (await client.patch(owner_path, json={"name": None})).status_code == 422
+    assert (await client.patch(owner_path, json={"birth_date": "2999-01-01"})).status_code == 422
+    first = await upload_photo(client, animal["public_id"])
+    second = await upload_photo(client, animal["public_id"], colour=(20, 50, 60))
+    third = await upload_photo(client, animal["public_id"], colour=(30, 40, 60))
+    ids = [first["id"], second["id"], third["id"]]
+    swapped = await client.put(owner_path + "/photos/order", json=list(reversed(ids)))
+    assert swapped.status_code == 200, swapped.text
+    duplicate = await client.put(owner_path + "/photos/order", json=[*ids, ids[0]])
+    assert duplicate.status_code == 422
+    assert (await client.delete(owner_path + "/photos/" + second["id"])).status_code == 200
+    photos = (await client.get("/api/v1/animals")).json()["items"][0]["photos"]
+    assert [p["id"] for p in photos] == [third["id"], first["id"]]
+    assert [p["position"] for p in photos] == [0, 1]

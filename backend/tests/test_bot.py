@@ -365,6 +365,7 @@ async def test_bot_texts_never_contain_private_owner_sentinels(
             public_first_name="Зритель",
             accepted_terms=True,
             accepted_privacy=True,
+            confirm_adult=True,
         )
         await link_telegram_chat(db, viewer, chat_id=9_200_001)
     await _feed(
@@ -522,3 +523,48 @@ def test_callback_payloads_are_signed_and_size_limited() -> None:
     assert unpack(None, 2) is None
     with pytest.raises(ValueError):
         pack("menu", "x" * 80)
+
+
+async def test_payment_webhook_is_retried_after_dispatch_failure(fake_bot) -> None:
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    bot, _session = fake_bot
+    calls = 0
+
+    class FailingDispatcher:
+        async def feed_update(self, *args):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise RuntimeError("synthetic transient DB outage")
+
+    config = replace(load_config(), update_queue="queue")
+    queue = SimpleNamespace(put=None)
+    app = create_webhook_app(FailingDispatcher(), bot, config, update_queue=queue)
+    payload = {
+        "update_id": 4441,
+        "message": {
+            "message_id": 1,
+            "date": 1760000000,
+            "chat": {"id": TELEGRAM_USER_ID, "type": "private"},
+            "from": {"id": TELEGRAM_USER_ID, "is_bot": False, "first_name": "Fixture"},
+            "successful_payment": {
+                "currency": "XTR",
+                "total_amount": 149,
+                "invoice_payload": "stars:fixture",
+                "telegram_payment_charge_id": "fixture-charge",
+                "provider_payment_charge_id": "",
+            },
+        },
+    }
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as http:
+        headers = {SECRET_HEADER: config.webhook_secret}
+        assert (
+            await http.post(config.webhook_path, json=payload, headers=headers)
+        ).status_code == 503
+        ok = await http.post(config.webhook_path, json=payload, headers=headers)
+        assert ok.status_code == 200
+        duplicate = await http.post(config.webhook_path, json=payload, headers=headers)
+        assert duplicate.json()["duplicate"] is True
+    assert calls == 2

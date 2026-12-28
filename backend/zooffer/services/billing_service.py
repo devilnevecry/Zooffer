@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,6 +17,7 @@ from zooffer.core.errors import NotFoundError, ValidationAppError
 from zooffer.core.utils import utcnow
 from zooffer.db.models import (
     AuditLog,
+    AuthIdentity,
     EntitlementGrant,
     PaymentEvent,
     PaymentOrder,
@@ -112,6 +113,7 @@ class PurchaseTerms:
     def metadata(self) -> dict[str, Any]:
         return {
             "months": self.months,
+            "period_days": self.plan_days,
             "upgrade_from_plan": self.from_plan_code or "",
             "upgrade_remaining_seconds": self.remaining_seconds if self.upgraded else 0,
             "upgrade_credit_kopecks": self.credit_kopecks,
@@ -154,9 +156,9 @@ async def _purchase_terms(
     if old_plan.id == plan.id or old_plan.period_days <= 0:
         return PurchaseTerms(base_kopecks, base_stars, 0, 0, 0, None, False, months, plan_days)
     old_rate_kopecks = old_plan.price_kopecks / old_plan.period_days
-    new_rate_kopecks = base_kopecks / plan.period_days
+    new_rate_kopecks = base_kopecks / plan_days
     old_rate_stars = (old_plan.stars_amount or 0) / old_plan.period_days
-    new_rate_stars = (base_stars or 0) / plan.period_days
+    new_rate_stars = (base_stars or 0) / plan_days
     if new_rate_kopecks <= old_rate_kopecks and new_rate_stars <= old_rate_stars:
         return PurchaseTerms(
             base_kopecks, base_stars, 0, 0, 0, old_plan.code, False, months, plan_days
@@ -224,6 +226,9 @@ async def purchase_preview(
                 if allow_renew
                 else "У вас уже этот тариф — продлить можно в разделе «Подписка»."
             )
+        elif settings.stars_enabled and settings.payment_provider == "telegram_stars":
+            can_buy = False
+            reason = "Новый тариф можно выбрать после окончания оплаченного периода."
         elif new_rate <= old_rate:
             can_buy = False
             reason = f"У вас уже «{old_plan.name}» — этот тариф слабее."
@@ -247,6 +252,26 @@ async def purchase_preview(
     }
 
 
+async def _lock_billing_user(db: AsyncSession, user_id: UUID) -> None:
+    """Serialize creation and Stars settlement for the same account."""
+    await db.scalar(select(User.id).where(User.id == user_id).with_for_update())
+
+
+async def _stars_payer(db: AsyncSession, user_id: UUID) -> str:
+    identities = (
+        await db.scalars(
+            select(AuthIdentity.provider_user_id).where(
+                AuthIdentity.user_id == user_id, AuthIdentity.provider == "telegram"
+            )
+        )
+    ).all()
+    if len(identities) != 1 or not identities[0].isascii() or not identities[0].isdigit():
+        raise ValidationAppError(
+            "Привяжите один аккаунт Telegram перед оплатой.", code="stars_identity_required"
+        )
+    return identities[0]
+
+
 async def _expire_pending_orders(db: AsyncSession, user_id: UUID, now: datetime) -> None:
     """Only one open order per user: prevents double-crediting an upgrade."""
     rows = (
@@ -258,6 +283,15 @@ async def _expire_pending_orders(db: AsyncSession, user_id: UUID, now: datetime)
         )
     ).all()
     for row in rows:
+        if (
+            row.provider == "telegram_stars"
+            and (row.raw_metadata or {}).get("precheckout_id")
+            and (row.expires_at is None or row.expires_at > now)
+        ):
+            raise ValidationAppError(
+                "Дождитесь завершения текущей оплаты в Telegram.",
+                code="stars_checkout_in_progress",
+            )
         row.status = "canceled"
         row.expires_at = now
 
@@ -301,12 +335,14 @@ async def create_order(
             "Цена тарифа ещё не утверждена. Оплата временно недоступна.",
             code="placeholder_price",
         )
+    await _lock_billing_user(db, user.id)
     now = utcnow()
     recent = await db.scalar(
         select(PaymentOrder)
         .where(
             PaymentOrder.user_id == user.id,
             PaymentOrder.plan_id == plan.id,
+            PaymentOrder.provider == settings.payment_provider,
             PaymentOrder.status.in_(["created", "pending"]),
             PaymentOrder.created_at >= now - timedelta(minutes=REUSE_ORDER_MINUTES),
             PaymentOrder.confirmation_url.is_not(None),
@@ -407,7 +443,11 @@ async def prepare_stars_order(
     for a ``createInvoiceLink`` URL. Both share this order so activation is
     idempotent and tied to one ``telegram_payment_charge_id``.
     """
+    if not 1 <= months <= 12:
+        raise ValidationAppError("Некорректный срок подписки", code="invalid_months")
     plan = await _stars_plan(db, plan_code)
+    await _lock_billing_user(db, user.id)
+    payer = await _stars_payer(db, user.id)
     now = utcnow()
     recent = await db.scalar(
         select(PaymentOrder)
@@ -423,8 +463,21 @@ async def prepare_stars_order(
         .order_by(PaymentOrder.created_at.desc())
         .limit(1)
     )
-    if recent is not None:
+    if recent is not None and (recent.raw_metadata or {}).get("telegram_payer_id") == payer:
+        await db.commit()
         return recent, plan
+    active = await db.scalar(
+        select(Subscription).where(
+            Subscription.user_id == user.id,
+            Subscription.status.in_(["active", "past_due"]),
+            Subscription.current_period_end > now,
+        )
+    )
+    if active is not None and active.plan_id != plan.id:
+        raise ValidationAppError(
+            "Новый тариф можно выбрать после окончания оплаченного периода.",
+            code="stars_plan_change_after_expiry",
+        )
     terms = await _purchase_terms(db, user, plan, months=months)
     await _expire_pending_orders(db, user.id, now)
     order = PaymentOrder(
@@ -439,7 +492,7 @@ async def prepare_stars_order(
         stars_amount=terms.stars_amount,
         status="pending",
         expires_at=now + timedelta(minutes=ORDER_TTL_MINUTES),
-        raw_metadata={"plan_code": plan.code, **terms.metadata()},
+        raw_metadata={"plan_code": plan.code, "telegram_payer_id": payer, **terms.metadata()},
     )
     db.add(order)
     await db.commit()
@@ -455,6 +508,8 @@ async def prepare_crypto_order(
     Additional purchase path next to Telegram Stars. The payer transfers crypto
     to the configured wallet address; an operator confirms the payment off-chain.
     """
+    if settings.is_production:
+        raise NotFoundError("Платёжный метод недоступен", code="payment_provider_unavailable")
     plan = await _plan(db, plan_code)
     if plan.price_kopecks <= 0:
         raise ValidationAppError("Этот тариф не требует оплаты", code="free_plan_not_purchasable")
@@ -463,6 +518,7 @@ async def prepare_crypto_order(
             "Цена тарифа ещё не утверждена. Оплата временно недоступна.",
             code="placeholder_price",
         )
+    await _lock_billing_user(db, user.id)
     now = utcnow()
     recent = await db.scalar(
         select(PaymentOrder)
@@ -543,11 +599,6 @@ async def create_stars_invoice(
             "Оплата в Telegram Stars пока недоступна.", code="stars_unavailable"
         ) from exc
     order.confirmation_url = invoice_url[:500]
-    order.raw_metadata = {
-        **(order.raw_metadata or {}),
-        "invoice_url": invoice_url,
-        "plan_code": plan.code,
-    }
     await db.commit()
     await db.refresh(order)
     return StarsInvoiceView(
@@ -569,22 +620,64 @@ def parse_stars_payload(payload: str) -> UUID | None:
         return None
 
 
-async def validate_stars_precheckout(
-    db: AsyncSession, *, payload: str, total_amount: int
-) -> PaymentOrder:
-    """Validate a pre-checkout query before Telegram charges the user."""
+async def _lock_stars_order(db: AsyncSession, payload: str) -> PaymentOrder:
     order_id = parse_stars_payload(payload)
     if order_id is None:
         raise ValidationAppError("Некорректный счёт", code="stars_invalid_payload")
-    order = await db.get(PaymentOrder, order_id)
+    owner_id = await db.scalar(select(PaymentOrder.user_id).where(PaymentOrder.id == order_id))
+    if owner_id is None:
+        raise ValidationAppError("Счёт не найден", code="stars_order_not_found")
+    await _lock_billing_user(db, owner_id)
+    order = await db.scalar(
+        select(PaymentOrder)
+        .where(PaymentOrder.id == order_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     if order is None or order.provider != "telegram_stars":
         raise ValidationAppError("Счёт не найден", code="stars_order_not_found")
+    return order
+
+
+async def _validate_stars_identity(
+    db: AsyncSession, order: PaymentOrder, telegram_user_id: int | str
+) -> str:
+    payer = await _stars_payer(db, order.user_id)
+    snapshot = (order.raw_metadata or {}).get("telegram_payer_id", payer)
+    if payer != str(telegram_user_id) or snapshot != payer:
+        raise ValidationAppError("Счёт принадлежит другому аккаунту", code="stars_wrong_payer")
+    return payer
+
+
+async def validate_stars_precheckout(
+    db: AsyncSession,
+    *,
+    payload: str,
+    total_amount: int,
+    telegram_user_id: int | str,
+    query_id: str,
+    currency: str = "XTR",
+) -> PaymentOrder:
+    """Reserve a single checkout for the authenticated invoice owner before charging."""
+    if not settings.stars_enabled:
+        raise ValidationAppError("Оплата временно недоступна", code="stars_unavailable")
+    order = await _lock_stars_order(db, payload)
+    payer = await _validate_stars_identity(db, order, telegram_user_id)
+    if currency != "XTR" or order.currency != "XTR":
+        raise ValidationAppError("Неверная валюта платежа", code="stars_currency_mismatch")
     if order.status not in {"created", "pending"}:
         raise ValidationAppError("Счёт уже оплачен или отменён", code="stars_order_closed")
     if order.expires_at is not None and order.expires_at < utcnow():
         raise ValidationAppError("Счёт истёк. Создайте новый.", code="stars_order_expired")
-    if order.stars_amount is None or total_amount != order.stars_amount:
+    if order.stars_amount is None or total_amount != order.stars_amount or total_amount <= 0:
         raise ValidationAppError("Сумма счёта не совпадает", code="stars_amount_mismatch")
+    if not query_id or len(query_id) > 255:
+        raise ValidationAppError("Некорректный запрос", code="stars_invalid_checkout")
+    metadata = dict(order.raw_metadata or {})
+    if metadata.get("precheckout_id") not in {None, query_id}:
+        raise ValidationAppError("Оплата уже начата", code="stars_checkout_in_progress")
+    order.raw_metadata = {**metadata, "telegram_payer_id": payer, "precheckout_id": query_id}
+    await db.commit()
     return order
 
 
@@ -598,24 +691,32 @@ async def confirm_stars_payment(
     currency: str = "XTR",
 ) -> PaymentOrder:
     """Idempotently activate a subscription after ``successful_payment``."""
-    order_id = parse_stars_payload(payload)
-    if order_id is None:
-        raise ValidationAppError("Некорректный счёт", code="stars_invalid_payload")
-    order = await db.scalar(
-        select(PaymentOrder).where(PaymentOrder.id == order_id).with_for_update()
-    )
-    if order is None or order.provider != "telegram_stars":
-        raise ValidationAppError("Счёт не найден", code="stars_order_not_found")
+    order = await _lock_stars_order(db, payload)
+    await _validate_stars_identity(db, order, telegram_user_id)
+    if currency != "XTR" or order.currency != "XTR":
+        raise ValidationAppError("Неверная валюта платежа", code="stars_currency_mismatch")
+    if order.stars_amount is None or total_amount != order.stars_amount or total_amount <= 0:
+        raise ValidationAppError("Сумма платежа не совпадает", code="stars_amount_mismatch")
+    if not charge_id or len(charge_id) > 255:
+        raise ValidationAppError("Некорректный идентификатор платежа", code="stars_invalid_charge")
     if order.status == "paid":
         if order.provider_payment_id == charge_id:
+            await db.commit()
             return order
         raise ValidationAppError("Счёт уже оплачен другим платежом", code="stars_already_paid")
     if order.status not in {"created", "pending"}:
         raise ValidationAppError("Счёт уже нельзя оплатить", code="stars_order_closed")
-    if currency.upper() != "XTR":
-        raise ValidationAppError("Неверная валюта платежа", code="stars_currency_mismatch")
-    if order.stars_amount is None or total_amount != order.stars_amount:
-        raise ValidationAppError("Сумма платежа не совпадает", code="stars_amount_mismatch")
+    # A valid successful_payment is authoritative even if delivered after expiry.
+    # Older orders created before this release may not have precheckout metadata.
+    if (order.raw_metadata or {}).get("telegram_payer_id") and not (
+        (order.raw_metadata or {}).get("precheckout_id")
+    ):
+        raise ValidationAppError("Оплата не была подтверждена", code="stars_checkout_missing")
+    other = await db.scalar(
+        select(PaymentOrder.id).where(PaymentOrder.provider_payment_id == charge_id)
+    )
+    if other is not None and other != order.id:
+        raise ValidationAppError("Платёж уже использован", code="stars_charge_reused")
     plan = await db.get(Plan, order.plan_id)
     if plan is None:
         raise ValidationAppError("Тариф не найден", code="plan_not_found")
@@ -636,6 +737,11 @@ async def confirm_stars_payment(
         },
         signature_valid=True,
     )
+    event_id = await _record_event(
+        db, provider="telegram_stars", event=event, order_id=order.id, signature_valid=True
+    )
+    if event_id is None:
+        raise ValidationAppError("Платёж уже использован", code="stars_charge_reused")
     order.provider_payment_id = charge_id
     order.status = "paid"
     order.paid_at = now
@@ -644,10 +750,17 @@ async def confirm_stars_payment(
         "telegram_payment_charge_id": charge_id,
         "telegram_user_id": int(telegram_user_id),
     }
-    await _record_event(
-        db, provider="telegram_stars", event=event, order_id=order.id, signature_valid=True
+    subscription = await _activate_subscription(db, order=order, plan=plan, event=event)
+    order.raw_metadata = {
+        **(order.raw_metadata or {}),
+        "grant_period_end": subscription.current_period_end.isoformat()
+        if subscription.current_period_end
+        else None,
+    }
+    await db.flush()
+    await db.execute(
+        update(PaymentEvent).where(PaymentEvent.id == event_id).values(processed_at=now)
     )
-    await _activate_subscription(db, order=order, plan=plan, event=event)
     db.add(
         AuditLog(
             id=uuid4(),
@@ -668,12 +781,53 @@ async def confirm_stars_payment(
     return order
 
 
+async def record_stars_receipt_for_review(
+    db: AsyncSession,
+    *,
+    payload: str,
+    charge_id: str,
+    telegram_user_id: int,
+    total_amount: int,
+    currency: str,
+    reason: str,
+) -> None:
+    """Record an authentic but rejected receipt so a paid customer is not forgotten."""
+    order_id = parse_stars_payload(payload)
+    if order_id is not None and await db.get(PaymentOrder, order_id) is None:
+        order_id = None
+    event = VerifiedEvent(
+        provider_event_id=f"telegram_stars:review:{charge_id}",
+        event_type="payment.review_required",
+        provider_payment_id=charge_id,
+        status="review_required",
+        order_id=order_id,
+        amount_kopecks=total_amount,
+        currency=currency,
+        payload={
+            "telegram_payment_charge_id": charge_id,
+            "telegram_user_id": telegram_user_id,
+            "total_amount": total_amount,
+            "currency": currency,
+            "reason": reason[:100],
+        },
+        signature_valid=True,
+    )
+    event_id = await _record_event(
+        db, provider="telegram_stars", event=event, order_id=order_id, signature_valid=True
+    )
+    if event_id is not None:
+        await _mark_event_error(db, event_id, reason)
+    await db.commit()
+
+
 async def confirm_crypto_payment(db: AsyncSession, *, order_id: UUID) -> PaymentOrder:
     """Confirm a crypto wallet payment and activate the subscription.
 
     Crypto payments are confirmed off-chain (by the owner/admin after the
     transfer to the service wallet). Confirmation is idempotent per order.
     """
+    if settings.is_production:
+        raise NotFoundError("Платёжный метод недоступен", code="payment_provider_unavailable")
     order = await db.scalar(
         select(PaymentOrder).where(PaymentOrder.id == order_id).with_for_update()
     )
@@ -883,7 +1037,9 @@ async def _activate_subscription(
     if upgraded:
         base = now + timedelta(seconds=upgrade_seconds)
     purchase_months = int((order.raw_metadata or {}).get("months") or 1)
-    period_days = plan.period_days * purchase_months
+    period_days = int(
+        (order.raw_metadata or {}).get("period_days") or plan.period_days * purchase_months
+    )
     if subscription is None:
         subscription = Subscription(
             id=uuid4(),
@@ -958,6 +1114,8 @@ async def process_webhook(
     headers: dict[str, str],
     body: bytes,
 ) -> str:
+    if settings.is_production:
+        raise NotFoundError("Платёжный метод недоступен", code="payment_provider_unavailable")
     provider = get_payment_provider(provider_name)
     normalized = {key.lower(): value for key, value in headers.items()}
     event = await provider.verify_webhook(normalized, body)
@@ -1230,6 +1388,187 @@ async def admin_revoke_entitlement(
     await db.commit()
 
 
+async def _rebuild_stars_entitlement(db: AsyncSession, order: PaymentOrder) -> None:
+    """Rebuild the remaining same-plan Stars time from actual non-refunded receipts.
+
+    A refunded historical purchase cannot revoke a newer unrelated plan. Legacy
+    orders without an immutable duration need operator reconciliation.
+    """
+    sub = await db.scalar(
+        select(Subscription).where(Subscription.user_id == order.user_id).with_for_update()
+    )
+    if sub is None or sub.provider != "telegram_stars" or sub.plan_id != order.plan_id:
+        return
+    paid = list(
+        (
+            await db.scalars(
+                select(PaymentOrder)
+                .where(
+                    PaymentOrder.user_id == order.user_id,
+                    PaymentOrder.plan_id == order.plan_id,
+                    PaymentOrder.provider == "telegram_stars",
+                    PaymentOrder.status == "paid",
+                    PaymentOrder.paid_at.is_not(None),
+                )
+                .order_by(PaymentOrder.paid_at, PaymentOrder.id)
+            )
+        ).all()
+    )
+    if any(not (entry.raw_metadata or {}).get("period_days") for entry in paid):
+        # Never wipe a customer's valid legacy renewal; surface an explicit review.
+        order.raw_metadata = {**(order.raw_metadata or {}), "refund_entitlement_review": True}
+        return
+    start: datetime | None = None
+    end: datetime | None = None
+    for entry in paid:
+        if entry.paid_at is None:
+            continue
+        if end is None or end < entry.paid_at:
+            start = entry.paid_at
+            end = entry.paid_at
+        days = int((entry.raw_metadata or {})["period_days"])
+        end += timedelta(days=days)
+    now = utcnow()
+    if end is not None and end > now:
+        sub.current_period_start = start
+        sub.current_period_end = end
+        sub.status = "active"
+    else:
+        sub.status = "canceled"
+        sub.current_period_end = now
+        sub.canceled_at = now
+        sub.cancel_at_period_end = True
+
+
+async def confirm_stars_refund(
+    db: AsyncSession,
+    *,
+    payload: str,
+    charge_id: str,
+    total_amount: int,
+    currency: str,
+    actor: User | None = None,
+    reason: str = "Telegram Stars refund",
+    payer_id: int | None = None,
+) -> PaymentOrder:
+    """Settle a verified Telegram refund receipt or successful provider response."""
+    order = await _lock_stars_order(db, payload)
+    metadata = order.raw_metadata or {}
+    if (
+        currency != "XTR"
+        or total_amount != order.stars_amount
+        or charge_id != order.provider_payment_id
+        or order.status not in {"paid", "refunded"}
+        or (payer_id is not None and str(metadata.get("telegram_user_id")) != str(payer_id))
+    ):
+        raise ValidationAppError("Возврат не совпадает с платежом", code="stars_refund_mismatch")
+    if order.status == "refunded":
+        await db.commit()
+        return order
+    event = VerifiedEvent(
+        provider_event_id=f"telegram_stars:refund:{charge_id}",
+        event_type="refund.succeeded",
+        provider_payment_id=charge_id,
+        status="refunded",
+        order_id=order.id,
+        amount_kopecks=total_amount,
+        currency="XTR",
+        payload={"telegram_payment_charge_id": charge_id, "status": "refunded"},
+        signature_valid=True,
+    )
+    if (
+        await _record_event(
+            db, provider="telegram_stars", event=event, order_id=order.id, signature_valid=True
+        )
+        is None
+    ):
+        raise ValidationAppError("Возврат уже обработан", code="stars_refund_duplicate")
+    refund = await db.scalar(select(Refund).where(Refund.order_id == order.id).with_for_update())
+    if refund is None:
+        refund = Refund(
+            id=uuid4(),
+            order_id=order.id,
+            amount_kopecks=total_amount,
+            provider_refund_id=_event_id(f"stars-refund-{charge_id}"),
+            reason=reason[:400],
+            status="succeeded",
+        )
+        db.add(refund)
+    else:
+        refund.status = "succeeded"
+        refund.provider_refund_id = _event_id(f"stars-refund-{charge_id}")
+    order.status = "refunded"
+    await db.flush()
+    await _rebuild_stars_entitlement(db, order)
+    db.add(
+        AuditLog(
+            id=uuid4(),
+            actor_id=actor.id if actor else None,
+            actor_role=actor.role if actor else "system",
+            action="payment.refund",
+            object_type="payment_order",
+            object_id=str(order.id),
+            metadata_json={"reason": reason[:400], "provider": "telegram_stars"},
+        )
+    )
+    notification_service.create_notification(
+        db,
+        order.user_id,
+        category="subscriptions",
+        title="Возврат оформлен",
+        body="Платёж возвращён. Остальные оплаченные периоды сохранены.",
+        data={"order_id": str(order.id)},
+    )
+    await db.commit()
+    await db.refresh(order)
+    return order
+
+
+async def _request_stars_refund(
+    db: AsyncSession,
+    actor: User,
+    order_id: UUID,
+    reason: str,
+) -> PaymentOrder:
+    order = await _lock_stars_order(db, f"stars:{order_id}")
+    if order.status == "refunded":
+        await db.commit()
+        return order
+    if order.status != "paid" or not order.provider_payment_id or not order.stars_amount:
+        raise ValidationAppError("Возврат невозможен", code="order_not_refundable")
+    pending = await db.scalar(select(Refund.id).where(Refund.order_id == order.id))
+    if pending is not None:
+        raise ValidationAppError(
+            "Возврат уже запрошен; сначала сверьте его в Telegram.",
+            code="stars_refund_review",
+        )
+    metadata = dict(order.raw_metadata or {})
+    charge, amount = order.provider_payment_id, order.stars_amount
+    db.add(
+        Refund(
+            id=uuid4(),
+            order_id=order.id,
+            amount_kopecks=amount,
+            reason=reason[:400],
+            status="pending",
+        )
+    )
+    # Persist the request before the non-transactional API call. A network failure
+    # may be an accepted refund; never retry automatically against the customer's money.
+    await db.commit()
+    provider = get_payment_provider("telegram_stars")
+    await provider.refund(charge, amount, f"refund:{order_id}", metadata=metadata)
+    return await confirm_stars_refund(
+        db,
+        payload=f"stars:{order_id}",
+        charge_id=charge,
+        total_amount=amount,
+        currency="XTR",
+        actor=actor,
+        reason=reason,
+    )
+
+
 async def admin_refund(
     db: AsyncSession,
     actor: User,
@@ -1237,6 +1576,13 @@ async def admin_refund(
     *,
     reason: str,
 ) -> PaymentOrder:
+    provider_name = await db.scalar(
+        select(PaymentOrder.provider).where(PaymentOrder.id == order_id)
+    )
+    if provider_name == "telegram_stars":
+        return await _request_stars_refund(db, actor, order_id, reason)
+    if settings.is_production:
+        raise NotFoundError("Платёжный метод недоступен", code="payment_provider_unavailable")
     order = await db.scalar(
         select(PaymentOrder).where(PaymentOrder.id == order_id).with_for_update()
     )
@@ -1328,8 +1674,31 @@ async def reconcile(db: AsyncSession) -> dict[str, int]:
     )
     refunded_total = int(
         await db.scalar(
-            select(func.coalesce(func.sum(Refund.amount_kopecks), 0)).where(
-                Refund.status == "succeeded"
+            select(func.coalesce(func.sum(Refund.amount_kopecks), 0))
+            .join(PaymentOrder, PaymentOrder.id == Refund.order_id)
+            .where(Refund.status == "succeeded", PaymentOrder.currency == "RUB")
+        )
+        or 0
+    )
+    refunded_stars = int(
+        await db.scalar(
+            select(func.coalesce(func.sum(Refund.amount_kopecks), 0))
+            .join(PaymentOrder, PaymentOrder.id == Refund.order_id)
+            .where(Refund.status == "succeeded", PaymentOrder.currency == "XTR")
+        )
+        or 0
+    )
+    pending_refunds = int(
+        await db.scalar(select(func.count()).select_from(Refund).where(Refund.status == "pending"))
+        or 0
+    )
+    review_receipts = int(
+        await db.scalar(
+            select(func.count())
+            .select_from(PaymentEvent)
+            .where(
+                PaymentEvent.event_type == "payment.review_required",
+                PaymentEvent.error.is_not(None),
             )
         )
         or 0
@@ -1340,4 +1709,7 @@ async def reconcile(db: AsyncSession) -> dict[str, int]:
         "paid_without_subscription": paid_without_subscription,
         "subscription_without_payment": subscription_without_payment,
         "refunded_kopecks": refunded_total,
+        "refunded_stars": refunded_stars,
+        "pending_refunds": pending_refunds,
+        "review_receipts": review_receipts,
     }

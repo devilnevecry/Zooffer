@@ -7,6 +7,7 @@ from sqlalchemy import select
 
 from zooffer.core.errors import ForbiddenError, NotFoundError, ValidationAppError
 from zooffer.db.models import Profile, Story, StoryBookmark, StoryComment, StoryReaction
+from zooffer.services import content_review
 
 
 async def _get_story(db, public_id):
@@ -39,6 +40,7 @@ async def create_story(db, user, payload) -> Story:
         status="draft",
     )
     db.add(s)
+    await content_review.queue(db, "story", s)
     await db.commit()
     await db.refresh(s)
     return s
@@ -62,6 +64,7 @@ async def update_story(db, user, public_id, payload) -> Story:
         s.status = payload.status
         if payload.status == "published" and s.published_at is None:
             s.published_at = datetime.now(UTC)
+    await content_review.queue(db, "story", s)
     await db.commit()
     await db.refresh(s)
     return s
@@ -74,13 +77,16 @@ async def publish_story(db, user, public_id) -> Story:
     s.status = "published"
     if s.published_at is None:
         s.published_at = datetime.now(UTC)
+    await content_review.queue(db, "story", s)
     await db.commit()
     await db.refresh(s)
     return s
 
 
 async def list_stories(db, *, tag=None, status="published", limit=50):
-    q = select(Story).where(Story.status == status)
+    q = select(Story).where(
+        Story.status == status, content_review.filter_approved("story", Story.public_id)
+    )
     rows = (await db.scalars(q)).all()
     if tag:
         rows = [r for r in rows if tag in (r.tags or [])]
@@ -89,15 +95,19 @@ async def list_stories(db, *, tag=None, status="published", limit=50):
 
 
 async def get_story(db, public_id):
-    return await _get_story(db, public_id)
+    s = await _get_story(db, public_id)
+    if s.status != "published":
+        raise NotFoundError("История не найдена", code="story_not_found")
+    return await content_review.require_visible(db, "story", s)
 
 
 async def add_comment(db, user, public_id, body) -> StoryComment:
-    s = await _get_story(db, public_id)
+    s = await get_story(db, public_id)
     if s.status != "published":
         raise ValidationAppError("История не опубликована", code="not_published")
     c = StoryComment(id=uuid.uuid4(), story_id=s.id, author_id=user.id, body=body.strip())
     db.add(c)
+    await content_review.queue(db, "story_comment", c)
     s.comments_count = (s.comments_count or 0) + 1
     await db.commit()
     await db.refresh(c)
@@ -105,11 +115,14 @@ async def add_comment(db, user, public_id, body) -> StoryComment:
 
 
 async def list_comments(db, public_id) -> list[StoryComment]:
-    s = await _get_story(db, public_id)
+    s = await get_story(db, public_id)
     rows = (
         await db.scalars(
             select(StoryComment)
-            .where(StoryComment.story_id == s.id)
+            .where(
+                StoryComment.story_id == s.id,
+                content_review.filter_approved("story_comment", StoryComment.id),
+            )
             .order_by(StoryComment.created_at)
         )
     ).all()
@@ -117,7 +130,7 @@ async def list_comments(db, public_id) -> list[StoryComment]:
 
 
 async def toggle_reaction(db, user, public_id) -> bool:
-    s = await _get_story(db, public_id)
+    s = await get_story(db, public_id)
     existing = await db.scalar(
         select(StoryReaction).where(
             StoryReaction.story_id == s.id, StoryReaction.user_id == user.id
@@ -136,7 +149,7 @@ async def toggle_reaction(db, user, public_id) -> bool:
 
 
 async def toggle_bookmark(db, user, public_id) -> bool:
-    s = await _get_story(db, public_id)
+    s = await get_story(db, public_id)
     existing = await db.scalar(
         select(StoryBookmark).where(
             StoryBookmark.story_id == s.id, StoryBookmark.user_id == user.id

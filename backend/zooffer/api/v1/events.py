@@ -28,8 +28,8 @@ async def create_event(payload: EventCreateRequest, auth: CurrentAuth, db: DbSes
 async def list_events(
     db: DbSession,
     city_id: int | None = Query(default=None),
-    status: str = Query(default="published"),
-    limit: int = Query(default=50, le=200),
+    status: str = Query(default="published", pattern="^published$"),
+    limit: int = Query(default=50, ge=1, le=200),
 ) -> EventListResponse:
     events = await event_service.list_events(db, city_id=city_id, status=status, limit=limit)
     items = [PublicEventView(**await event_service.event_to_public(db, e)) for e in events]

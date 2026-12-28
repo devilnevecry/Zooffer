@@ -81,3 +81,6 @@ class AdminReconcileView(BaseModel):
     paid_without_subscription: int
     subscription_without_payment: int
     refunded_kopecks: int
+    refunded_stars: int = 0
+    pending_refunds: int = 0
+    review_receipts: int = 0

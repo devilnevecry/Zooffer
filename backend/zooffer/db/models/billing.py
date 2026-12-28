@@ -96,7 +96,7 @@ class PaymentOrder(Base, UUIDPrimaryKey, Timestamps):
         ForeignKey("plans.id", ondelete="RESTRICT"), nullable=False
     )
     provider: Mapped[str] = mapped_column(String(24), nullable=False)
-    provider_payment_id: Mapped[str | None] = mapped_column(String(120), unique=True)
+    provider_payment_id: Mapped[str | None] = mapped_column(String(255), unique=True)
     idempotency_key: Mapped[str] = mapped_column(String(80), unique=True, nullable=False)
     amount_kopecks: Mapped[int] = mapped_column(Integer, nullable=False)
     currency: Mapped[str] = mapped_column(String(3), default="RUB", nullable=False)
@@ -146,7 +146,7 @@ class Refund(Base, UUIDPrimaryKey):
     )
     amount_kopecks: Mapped[int] = mapped_column(Integer, nullable=False)
     reason: Mapped[str] = mapped_column(String(400), nullable=False)
-    provider_refund_id: Mapped[str | None] = mapped_column(String(120), unique=True)
+    provider_refund_id: Mapped[str | None] = mapped_column(String(255), unique=True)
     status: Mapped[str] = mapped_column(String(24), default="pending", nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

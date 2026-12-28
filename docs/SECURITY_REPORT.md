@@ -1,4 +1,6 @@
-# Security report
+# Security report (historical)
+
+> Release candidate: see [LAUNCH_READINESS.md](LAUNCH_READINESS.md) for current controls, dependency review, and verification gates. The October evidence below is historical.
 
 Updated: 2026-10-25. Scope: local repository and locally running services. No production deployment
 exists, so this is not a production penetration test.

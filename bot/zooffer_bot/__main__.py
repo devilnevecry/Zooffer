@@ -49,6 +49,7 @@ async def async_main() -> None:
             url=config.webhook_url,
             secret_token=config.webhook_secret,
             allowed_updates=dispatcher.resolve_used_update_types(),
+            max_connections=4,
             drop_pending_updates=False,
         )
         await run_webhook(
