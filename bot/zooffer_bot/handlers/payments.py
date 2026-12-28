@@ -92,6 +92,17 @@ async def refunded_payment(message: Message, db: AsyncSession) -> None:
         )
     except AppError as exc:
         await db.rollback()
+        try:
+            completed = await billing_service.complete_unmatched_stars_refund(
+                db,
+                charge_id=payment.telegram_payment_charge_id,
+                total_amount=payment.total_amount,
+                currency=payment.currency,
+            )
+            if completed is not None:
+                return
+        except AppError:
+            await db.rollback()
         await billing_service.record_stars_receipt_for_review(
             db,
             payload=payment.invoice_payload,

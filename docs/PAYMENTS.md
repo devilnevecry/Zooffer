@@ -37,7 +37,22 @@ within Telegram.
 - `GET /api/v1/admin/payments`, `GET /api/v1/admin/payments/{id}` require staff MFA.
 - `POST /api/v1/admin/payments/{id}/refund` requires superadmin MFA.
 - `GET /api/v1/admin/payments-reconcile` includes pending refunds, receipts requiring review
-  and separate XTR/RUB refund totals.
+  and separate XTR/RUB refund totals; unmatched refunded Stars are reported separately.
+- `GET /api/v1/admin/stars-reviews?status=open|resolved` lists authentic unmatched/rejected
+  receipts to MFA staff without raw payer identity. A superadmin with current MFA can use
+  `POST /api/v1/admin/stars-reviews/{event_id}/refund` with a reason to refund the exact
+  authentic XTR charge. The server supplies charge, payer and amount, commits pending state
+  before the API call and never blindly retries an uncertain result.
+- `POST /api/v1/admin/stars-reviews/{event_id}/resolve` requires superadmin MFA and a reason;
+  only available when the same charge is already accounted for by a normal order. It moves
+  no funds. An authentic refunded-payment receipt can settle a pending unmatched request.
+- Pending refunds can be checked with `POST /api/v1/admin/stars-reviews/{event_id}/reconcile`
+  or `POST /api/v1/admin/payments/{order_id}/reconcile-refund`, MFA superadmin only.
+  The official getStarTransactions history is checked read-only, at most 500 records.
+  Only an exact outgoing original charge, payer and XTR amount settles a pending record.
+  No result is inconclusive; the request remains pending and never resends a refund.
+- Never use unmatched-review refund to refund a paid normal order. The ordinary detail API
+  returns `refund_status` and `can_refund`; pending disables duplicate action.
 
 Real provider requests require owner credentials and staging approval.
 The fake provider and optional web adapters are preserved for explicit local testing only;

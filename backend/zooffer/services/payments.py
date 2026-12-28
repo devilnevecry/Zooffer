@@ -625,6 +625,59 @@ class TelegramStarsProvider:
             )
         return str(data["result"])
 
+    async def find_refund(
+        self,
+        *,
+        charge_id: str,
+        payer_id: int,
+        stars_amount: int,
+        max_pages: int = 5,
+    ) -> bool:
+        """Read-only bounded official Bot API transaction reconciliation.
+
+        StarTransaction.id matches the original incoming charge for a refund.
+        Only an outgoing transaction to the exact user and amount is evidence.
+        Absence in a bounded result is inconclusive, never permission to retry.
+        """
+        try:
+            async with self._client() as client:
+                for page in range(max(1, min(max_pages, 5))):
+                    response = await client.post(
+                        "/getStarTransactions",
+                        json={"offset": page * 100, "limit": 100},
+                    )
+                    response.raise_for_status()
+                    data = response.json()
+                    if not data.get("ok"):
+                        raise PaymentProviderError(
+                            "История Stars недоступна", code="stars_history_failed"
+                        )
+                    transactions = data.get("result", {}).get("transactions", [])
+                    if not isinstance(transactions, list):
+                        raise PaymentProviderError(
+                            "Некорректная история Stars", code="stars_history_failed"
+                        )
+                    for tx in transactions:
+                        receiver = tx.get("receiver") or {}
+                        user = receiver.get("user") or {}
+                        if (
+                            tx.get("id") == charge_id
+                            and tx.get("source") is None
+                            and receiver.get("type") == "user"
+                            and user.get("id") == payer_id
+                            and abs(int(tx.get("amount", 0))) == stars_amount
+                            and not tx.get("nanostar_amount")
+                        ):
+                            return True
+                    if len(transactions) < 100:
+                        return False
+        except (httpx.HTTPError, ValueError, TypeError, AttributeError):
+            # Never include the token-bearing Bot API URL in errors.
+            raise PaymentProviderError(
+                "История Stars недоступна", code="stars_history_failed"
+            ) from None
+        return False
+
     async def create_payment(
         self,
         *,

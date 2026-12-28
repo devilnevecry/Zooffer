@@ -57,10 +57,17 @@ call, retries of uncertain outcomes are blocked, verified refund receipts reconc
 The same-plan Stars ledger preserves remaining periods from other paid orders; legacy cases
 without duration snapshots require review. Separate XTR and RUB totals in reconciliation.
 
-The operator must check pending refunds and rejected receipts on each reconciliation run. If an
-order has been charged but could not be settled, obtain the authoritative transaction via the
-owner's Telegram tools, then perform the documented manual support/refund procedure. Do not
-re-trigger a charge to recover a failed webhook.
+The operator must check pending refunds and rejected receipts on each reconciliation run.
+The MFA-protected Stars review queue exposes the exact charge/amount without raw payer identity.
+Superadmin-only unmatched refund creates a durable pending request; a charged receipt that
+is already accounted for by a normal order can instead be marked resolved without moving funds.
+An uncertain provider result stays pending until authoritative Telegram refund receipt or owner
+reconciliation. The pending review and ordinary refund screens can perform a bounded read-only
+official getStarTransactions check for the exact outgoing original charge/user/amount; absence
+does not prove failure and cannot trigger a repeat refund. Never retry the charge or refund
+solely because the HTTP response was lost.
+Legacy non-Stars paid time must end before Stars renewal, so provider transition cannot erase
+remaining entitlements.
 
 ## Security evidence and limits
 

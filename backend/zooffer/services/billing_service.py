@@ -218,7 +218,14 @@ async def purchase_preview(
         current_name = old_plan.name
         new_rate = (plan.price_kopecks or 0) / plan.period_days
         old_rate = (old_plan.price_kopecks or 0) / old_plan.period_days
-        if old_plan.id == plan.id:
+        if (
+            settings.stars_enabled
+            and settings.payment_provider == "telegram_stars"
+            and _subscription.provider != "telegram_stars"
+        ):
+            can_buy = False
+            reason = "Дождитесь окончания ранее оплаченной подписки перед переходом на Stars."
+        elif old_plan.id == plan.id:
             renewal = allow_renew
             can_buy = allow_renew
             reason = (
@@ -473,6 +480,11 @@ async def prepare_stars_order(
             Subscription.current_period_end > now,
         )
     )
+    if active is not None and active.provider != "telegram_stars":
+        raise ValidationAppError(
+            "Дождитесь окончания ранее оплаченной подписки перед переходом на Stars.",
+            code="stars_legacy_period_active",
+        )
     if active is not None and active.plan_id != plan.id:
         raise ValidationAppError(
             "Новый тариф можно выбрать после окончания оплаченного периода.",
@@ -699,6 +711,20 @@ async def confirm_stars_payment(
         raise ValidationAppError("Сумма платежа не совпадает", code="stars_amount_mismatch")
     if not charge_id or len(charge_id) > 255:
         raise ValidationAppError("Некорректный идентификатор платежа", code="stars_invalid_charge")
+    await _lock_stars_charge(db, charge_id)
+    refund_review = await db.scalar(
+        select(PaymentEvent)
+        .where(
+            PaymentEvent.provider == "telegram_stars",
+            PaymentEvent.provider_event_id == _review_refund_id(charge_id),
+        )
+        .execution_options(populate_existing=True)
+    )
+    if refund_review is not None and (refund_review.payload or {}).get("refund_state") in {
+        "pending",
+        "succeeded",
+    }:
+        raise ValidationAppError("Платёж уже передан на возврат", code="stars_refund_in_progress")
     if order.status == "paid":
         if order.provider_payment_id == charge_id:
             await db.commit()
@@ -796,7 +822,11 @@ async def record_stars_receipt_for_review(
     if order_id is not None and await db.get(PaymentOrder, order_id) is None:
         order_id = None
     event = VerifiedEvent(
-        provider_event_id=f"telegram_stars:review:{charge_id}",
+        provider_event_id=(
+            f"telegram_stars:refund-review:{charge_id}"
+            if reason.startswith("refund:")
+            else f"telegram_stars:review:{charge_id}"
+        ),
         event_type="payment.review_required",
         provider_payment_id=charge_id,
         status="review_required",
@@ -818,6 +848,342 @@ async def record_stars_receipt_for_review(
     if event_id is not None:
         await _mark_event_error(db, event_id, reason)
     await db.commit()
+
+
+def _review_refund_id(charge: str) -> str:
+    return _event_id(f"telegram_stars:review:{charge}")
+
+
+async def _lock_stars_charge(db: AsyncSession, charge: str) -> None:
+    # Serialize settlement with operator unmatched-refund requests. Hash collision
+    # can only serialize unrelated work; the actual charge is always validated separately.
+    key = int.from_bytes(hashlib.sha256(charge.encode("utf-8")).digest()[:8], "big", signed=True)
+    await db.scalar(select(func.pg_advisory_xact_lock(key)))
+
+
+async def _review_order(db: AsyncSession, charge: str) -> PaymentOrder | None:
+    if not charge:
+        return None
+    return await db.scalar(
+        select(PaymentOrder).where(
+            PaymentOrder.provider == "telegram_stars",
+            PaymentOrder.provider_payment_id == charge,
+            PaymentOrder.status.in_(["paid", "refunded"]),
+        )
+    )
+
+
+async def _review_row(db: AsyncSession, event_id: UUID) -> PaymentEvent:
+    event = await db.scalar(
+        select(PaymentEvent)
+        .where(
+            PaymentEvent.id == event_id,
+            PaymentEvent.provider == "telegram_stars",
+            PaymentEvent.event_type == "payment.review_required",
+            PaymentEvent.signature_valid.is_(True),
+        )
+        .with_for_update()
+    )
+    if event is None:
+        raise NotFoundError("Событие не найдено", code="stars_review_not_found")
+    return event
+
+
+async def _stars_review_view(db: AsyncSession, event: PaymentEvent) -> dict[str, Any]:
+    data = event.payload or {}
+    charge = str(data.get("telegram_payment_charge_id") or "")
+    reason = str(data.get("reason") or event.error or "")
+    currency = str(data.get("currency") or "")
+    amount = int(data.get("total_amount") or 0)
+    payer = int(data.get("telegram_user_id") or 0)
+    state = str(data.get("refund_state") or "not_requested")
+    known = await _review_order(db, charge)
+    # Never refund a normal settled charge through the unmatched-receipt path.
+    refundable = bool(
+        event.error is not None
+        and state == "not_requested"
+        and known is None
+        and not reason.startswith("refund:")
+        and currency == "XTR"
+        and amount > 0
+        and payer > 0
+        and charge
+        and len(charge) <= 255
+    )
+    return {
+        "event_id": str(event.id),
+        "order_id": str(event.order_id) if event.order_id else None,
+        "charge_id": charge,
+        "currency": currency,
+        "total_amount": amount,
+        "reason": reason,
+        "refund_state": state,
+        "can_refund": refundable,
+        "can_resolve": bool(
+            event.error is not None and state == "not_requested" and known is not None
+        ),
+        "created_at": event.created_at.isoformat(),
+    }
+
+
+async def stars_reviews(
+    db: AsyncSession,
+    *,
+    status: str,
+    limit: int,
+) -> list[dict[str, Any]]:
+    filters = [
+        PaymentEvent.provider == "telegram_stars",
+        PaymentEvent.event_type == "payment.review_required",
+        PaymentEvent.signature_valid.is_(True),
+        PaymentEvent.error.is_not(None) if status == "open" else PaymentEvent.error.is_(None),
+    ]
+    events = (
+        await db.scalars(
+            select(PaymentEvent)
+            .where(*filters)
+            .order_by(PaymentEvent.created_at.desc())
+            .limit(limit)
+        )
+    ).all()
+    return [await _stars_review_view(db, event) for event in events]
+
+
+async def _lock_review_by_charge(db: AsyncSession, event_id: UUID) -> PaymentEvent:
+    initial = await db.get(PaymentEvent, event_id)
+    if initial is None or initial.provider != "telegram_stars":
+        raise NotFoundError("Событие не найдено", code="stars_review_not_found")
+    charge = str((initial.payload or {}).get("telegram_payment_charge_id") or "")
+    if not charge:
+        raise ValidationAppError("Нет идентификатора платежа", code="stars_invalid_charge")
+    await _lock_stars_charge(db, charge)
+    # Refresh after acquiring the lock; another worker may have settled/refunded it.
+    event = await _review_row(db, event_id)
+    await db.refresh(event)
+    return event
+
+
+async def resolve_stars_review(
+    db: AsyncSession,
+    actor: User,
+    event_id: UUID,
+    *,
+    reason: str,
+) -> dict[str, Any]:
+    event = await _lock_review_by_charge(db, event_id)
+    view = await _stars_review_view(db, event)
+    if not view["can_resolve"]:
+        raise ValidationAppError("Сначала сверьте платёж", code="stars_review_unresolved")
+    event.payload = {
+        **event.payload,
+        "refund_state": "matched",
+        "resolution": reason[:400],
+    }
+    event.error = None
+    event.processed_at = utcnow()
+    db.add(
+        AuditLog(
+            id=uuid4(),
+            actor_id=actor.id,
+            actor_role=actor.role,
+            action="payment.review.resolve",
+            object_type="payment_event",
+            object_id=str(event.id),
+            metadata_json={"reason": reason[:400]},
+        )
+    )
+    await db.commit()
+    return await _stars_review_view(db, event)
+
+
+async def complete_unmatched_stars_refund(
+    db: AsyncSession,
+    *,
+    charge_id: str,
+    total_amount: int,
+    currency: str,
+    actor: User | None = None,
+    reason: str = "Telegram refund receipt",
+) -> dict[str, Any] | None:
+    await _lock_stars_charge(db, charge_id)
+    event = await db.scalar(
+        select(PaymentEvent)
+        .where(
+            PaymentEvent.provider == "telegram_stars",
+            PaymentEvent.provider_event_id == _review_refund_id(charge_id),
+            PaymentEvent.event_type == "payment.review_required",
+            PaymentEvent.signature_valid.is_(True),
+        )
+        .with_for_update()
+    )
+    if event is None:
+        return None
+    data = event.payload or {}
+    if (
+        str(data.get("telegram_payment_charge_id") or "") != charge_id
+        or int(data.get("total_amount") or 0) != total_amount
+        or data.get("currency") != currency
+        or currency != "XTR"
+        or await _review_order(db, charge_id) is not None
+    ):
+        raise ValidationAppError("Возврат не совпадает с платежом", code="stars_refund_mismatch")
+    if data.get("refund_state") == "succeeded":
+        await db.commit()
+        return await _stars_review_view(db, event)
+    event.payload = {
+        **data,
+        "refund_state": "succeeded",
+        "resolution": reason[:400],
+    }
+    event.error = None
+    event.processed_at = utcnow()
+    db.add(
+        AuditLog(
+            id=uuid4(),
+            actor_id=actor.id if actor else None,
+            actor_role=actor.role if actor else "system",
+            action="payment.review.refund_succeeded",
+            object_type="payment_event",
+            object_id=str(event.id),
+            metadata_json={"reason": reason[:400]},
+        )
+    )
+    await db.commit()
+    return await _stars_review_view(db, event)
+
+
+async def refund_unmatched_stars_receipt(
+    db: AsyncSession,
+    actor: User,
+    event_id: UUID,
+    *,
+    reason: str,
+) -> dict[str, Any]:
+    event = await _lock_review_by_charge(db, event_id)
+    view = await _stars_review_view(db, event)
+    if not view["can_refund"]:
+        raise ValidationAppError(
+            "Возврат недоступен или уже запрошен", code="stars_review_refund_unavailable"
+        )
+    # The authentic receipt supplies all financial facts. No caller-supplied charge/payer/amount.
+    data = event.payload
+    charge = view["charge_id"]
+    amount = view["total_amount"]
+    payer = int(data["telegram_user_id"])
+    event.payload = {
+        **data,
+        "refund_state": "pending",
+        "refund_requested_at": utcnow().isoformat(),
+        "refund_reason": reason[:400],
+    }
+    db.add(
+        AuditLog(
+            id=uuid4(),
+            actor_id=actor.id,
+            actor_role=actor.role,
+            action="payment.review.refund_requested",
+            object_type="payment_event",
+            object_id=str(event.id),
+            metadata_json={"reason": reason[:400]},
+        )
+    )
+    # Commit before spending money. If provider times out, status remains pending and a repeat
+    # is prohibited until an authoritative refund receipt or operator evidence settles it.
+    await db.commit()
+    provider = get_payment_provider("telegram_stars")
+    await provider.refund(
+        charge,
+        amount,
+        f"review-refund:{event_id}",
+        metadata={"telegram_user_id": payer},
+    )
+    result = await complete_unmatched_stars_refund(
+        db,
+        charge_id=charge,
+        total_amount=amount,
+        currency="XTR",
+        actor=actor,
+        reason=reason,
+    )
+    if result is None:
+        raise ValidationAppError(
+            "Требуется сверка возврата", code="stars_review_refund_unavailable"
+        )
+    return result
+
+
+async def reconcile_unmatched_stars_refund(
+    db: AsyncSession,
+    actor: User,
+    event_id: UUID,
+) -> dict[str, Any]:
+    event = await _lock_review_by_charge(db, event_id)
+    view = await _stars_review_view(db, event)
+    if view["refund_state"] != "pending":
+        raise ValidationAppError("Возврат не ожидает сверки", code="stars_review_not_pending")
+    charge = view["charge_id"]
+    amount = view["total_amount"]
+    payer = int(event.payload.get("telegram_user_id") or 0)
+    await db.commit()
+    provider = get_payment_provider("telegram_stars")
+    if not isinstance(provider, TelegramStarsProvider):
+        raise ValidationAppError("История Stars недоступна", code="stars_history_failed")
+    if not await provider.find_refund(charge_id=charge, payer_id=payer, stars_amount=amount):
+        raise ValidationAppError(
+            "Возврат не найден в проверенной истории Telegram; статус остаётся ожидающим.",
+            code="stars_refund_inconclusive",
+        )
+    result = await complete_unmatched_stars_refund(
+        db,
+        charge_id=charge,
+        total_amount=amount,
+        currency="XTR",
+        actor=actor,
+        reason="Verified outgoing Stars transaction",
+    )
+    if result is None:
+        raise ValidationAppError("Требуется сверка возврата", code="stars_review_unresolved")
+    return result
+
+
+async def reconcile_normal_stars_refund(
+    db: AsyncSession,
+    actor: User,
+    order_id: UUID,
+) -> PaymentOrder:
+    order = await _lock_stars_order(db, f"stars:{order_id}")
+    if order.status != "paid" or not order.provider_payment_id or not order.stars_amount:
+        raise ValidationAppError("Возврат не ожидает сверки", code="stars_review_not_pending")
+    pending = await db.scalar(
+        select(Refund.id).where(
+            Refund.order_id == order.id,
+            Refund.status == "pending",
+        )
+    )
+    if pending is None:
+        raise ValidationAppError("Возврат не ожидает сверки", code="stars_review_not_pending")
+    amount, charge = order.stars_amount, order.provider_payment_id
+    payer = int((order.raw_metadata or {}).get("telegram_user_id") or 0)
+    if payer <= 0:
+        raise ValidationAppError("Требуется ручная сверка", code="stars_review_unresolved")
+    await db.commit()
+    provider = get_payment_provider("telegram_stars")
+    if not isinstance(provider, TelegramStarsProvider):
+        raise ValidationAppError("История Stars недоступна", code="stars_history_failed")
+    if not await provider.find_refund(charge_id=charge, payer_id=payer, stars_amount=amount):
+        raise ValidationAppError(
+            "Возврат не найден в проверенной истории Telegram; статус остаётся ожидающим.",
+            code="stars_refund_inconclusive",
+        )
+    return await confirm_stars_refund(
+        db,
+        payload=f"stars:{order_id}",
+        charge_id=charge,
+        total_amount=amount,
+        currency="XTR",
+        actor=actor,
+        reason="Verified outgoing Stars transaction",
+    )
 
 
 async def confirm_crypto_payment(db: AsyncSession, *, order_id: UUID) -> PaymentOrder:
@@ -1284,9 +1650,22 @@ async def admin_payment_detail(db: AsyncSession, order_id: UUID) -> AdminPayment
             .limit(100)
         )
     ).all()
+    refund_status = await db.scalar(
+        select(Refund.status)
+        .where(Refund.order_id == order.id)
+        .order_by(Refund.created_at.desc())
+        .limit(1)
+    )
     return AdminPaymentDetailView(
         order=await order_view(db, order),
         payment_id=order.provider_payment_id,
+        refund_status=refund_status,
+        can_refund=bool(
+            order.status == "paid"
+            and order.provider_payment_id
+            and refund_status is None
+            and (not settings.is_production or order.provider == "telegram_stars")
+        ),
         events=[
             AdminPaymentEventView(
                 provider_event_id=event.provider_event_id,
@@ -1703,6 +2082,17 @@ async def reconcile(db: AsyncSession) -> dict[str, int]:
         )
         or 0
     )
+    unmatched = (
+        await db.scalars(
+            select(PaymentEvent.payload).where(
+                PaymentEvent.provider == "telegram_stars",
+                PaymentEvent.event_type == "payment.review_required",
+                PaymentEvent.error.is_(None),
+                PaymentEvent.payload["refund_state"].astext == "succeeded",
+            )
+        )
+    ).all()
+    unmatched_refunded_stars = sum(int(event.get("total_amount") or 0) for event in unmatched)
     return {
         "paid_orders": paid_count,
         "active_subscriptions": active_count,
@@ -1712,4 +2102,5 @@ async def reconcile(db: AsyncSession) -> dict[str, int]:
         "refunded_stars": refunded_stars,
         "pending_refunds": pending_refunds,
         "review_receipts": review_receipts,
+        "unmatched_refunded_stars": unmatched_refunded_stars,
     }

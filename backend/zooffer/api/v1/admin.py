@@ -6,6 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query
 
 from zooffer.api.deps import DbSession, permission_required
+from zooffer.core.rate_limit import limiter
 from zooffer.schemas.admin import (
     AdminAuditList,
     AdminDashboardView,
@@ -98,6 +99,61 @@ async def decide_content_review(
     return await content_review.decide(
         db, auth.user, target_type, target_public_id, payload.action, payload.reason
     )
+
+
+@router.get("/stars-reviews")
+async def list_stars_reviews(
+    auth: PaymentsReadAuth,
+    db: DbSession,
+    status: Literal["open", "resolved"] = "open",
+    limit: int = Query(default=100, ge=1, le=200),
+) -> dict:
+    return {"items": await billing_service.stars_reviews(db, status=status, limit=limit)}
+
+
+@router.post("/stars-reviews/{event_id}/refund")
+async def refund_stars_review(
+    event_id: UUID,
+    payload: AdminRefundRequest,
+    auth: PaymentsWriteAuth,
+    db: DbSession,
+) -> dict:
+    return await billing_service.refund_unmatched_stars_receipt(
+        db, auth.user, event_id, reason=payload.reason
+    )
+
+
+@router.post("/stars-reviews/{event_id}/resolve")
+async def resolve_stars_review(
+    event_id: UUID,
+    payload: AdminRefundRequest,
+    auth: PaymentsWriteAuth,
+    db: DbSession,
+) -> dict:
+    return await billing_service.resolve_stars_review(
+        db, auth.user, event_id, reason=payload.reason
+    )
+
+
+@router.post("/stars-reviews/{event_id}/reconcile")
+async def reconcile_stars_review(
+    event_id: UUID,
+    auth: PaymentsWriteAuth,
+    db: DbSession,
+) -> dict:
+    await limiter.hit(f"stars-review-reconcile:{auth.user.id}", limit=10, window_seconds=3600)
+    return await billing_service.reconcile_unmatched_stars_refund(db, auth.user, event_id)
+
+
+@router.post("/payments/{order_id}/reconcile-refund", response_model=AdminPaymentDetailView)
+async def reconcile_payment_refund(
+    order_id: UUID,
+    auth: PaymentsWriteAuth,
+    db: DbSession,
+) -> AdminPaymentDetailView:
+    await limiter.hit(f"stars-refund-reconcile:{auth.user.id}", limit=10, window_seconds=3600)
+    await billing_service.reconcile_normal_stars_refund(db, auth.user, order_id)
+    return await billing_service.admin_payment_detail(db, order_id)
 
 
 @router.get("/reports", response_model=AdminReportList)

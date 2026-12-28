@@ -53,6 +53,8 @@ class AdminPaymentDetailView(BaseModel):
     order: BillingOrderView
     payment_id: str | None = None
     events: list[AdminPaymentEventView]
+    refund_status: str | None = None
+    can_refund: bool = False
 
 
 class AdminEntitlementGrantRequest(BaseModel):
@@ -84,3 +86,4 @@ class AdminReconcileView(BaseModel):
     refunded_stars: int = 0
     pending_refunds: int = 0
     review_receipts: int = 0
+    unmatched_refunded_stars: int = 0

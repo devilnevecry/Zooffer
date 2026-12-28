@@ -670,3 +670,406 @@ async def test_stars_provider_invoice_and_refund_mock_transport() -> None:
             "telegram_payment_charge_id": "mock-charge-id",
         },
     )
+
+
+async def test_unmatched_stars_review_refund_pending_retry_and_receipt(db, monkeypatch) -> None:
+    from zooffer.core.errors import ValidationAppError
+    from zooffer.services import billing_service as billing
+    from zooffer.services.payments import PaymentProviderError
+
+    actor = User(id=uuid4(), public_id=uuid4(), role="superadmin", status="active")
+    db.add(actor)
+    await db.commit()
+    actor_id = actor.id
+    await billing.record_stars_receipt_for_review(
+        db,
+        payload="stars:unknown",
+        charge_id="unmatched-authentic-charge",
+        telegram_user_id=900011,
+        total_amount=149,
+        currency="XTR",
+        reason="stars_order_not_found",
+    )
+    reviews = await billing.stars_reviews(db, status="open", limit=10)
+    assert len(reviews) == 1 and reviews[0]["can_refund"]
+    assert "telegram_user_id" not in reviews[0]
+    event_id = UUID(reviews[0]["event_id"])
+    calls = []
+
+    class MockFailingProvider:
+        async def refund(self, charge, amount, key, metadata=None):
+            calls.append((charge, amount, metadata))
+            raise PaymentProviderError(
+                "Synthetic uncertain network error", code="stars_refund_failed"
+            )
+
+    monkeypatch.setattr(billing, "get_payment_provider", lambda name=None: MockFailingProvider())
+    with pytest.raises(PaymentProviderError):
+        await billing.refund_unmatched_stars_receipt(db, actor, event_id, reason="Fixture refund")
+    assert len(calls) == 1
+    assert calls[0] == ("unmatched-authentic-charge", 149, {"telegram_user_id": 900011})
+    pending = await billing.stars_reviews(db, status="open", limit=10)
+    assert pending[0]["refund_state"] == "pending" and not pending[0]["can_refund"]
+    with pytest.raises(ValidationAppError):
+        await billing.refund_unmatched_stars_receipt(db, actor, event_id, reason="Retry forbidden")
+    await db.rollback()
+    assert len(calls) == 1
+    # A wrong refund receipt cannot close the pending review.
+    with pytest.raises(ValidationAppError):
+        await billing.complete_unmatched_stars_refund(
+            db, charge_id="unmatched-authentic-charge", total_amount=1, currency="XTR"
+        )
+    await db.rollback()
+    import httpx
+
+    from zooffer.services.payments import TelegramStarsProvider
+
+    visible = False
+
+    def history(request: httpx.Request) -> httpx.Response:
+        assert request.url.path.endswith("/getStarTransactions")
+        transactions = (
+            [
+                {
+                    "id": "unmatched-authentic-charge",
+                    "amount": 149,
+                    "receiver": {"type": "user", "user": {"id": 900011}},
+                }
+            ]
+            if visible
+            else []
+        )
+        return httpx.Response(200, json={"ok": True, "result": {"transactions": transactions}})
+
+    adapter = TelegramStarsProvider(
+        bot_token="123456:TEST_TOKEN_FOR_UNIT_TESTS_ONLY",
+        transport=httpx.MockTransport(history),
+    )
+    monkeypatch.setattr(billing, "get_payment_provider", lambda name=None: adapter)
+    actor = await db.get(User, actor_id)
+    assert actor is not None
+    with pytest.raises(ValidationAppError) as inconclusive:
+        await billing.reconcile_unmatched_stars_refund(db, actor, event_id)
+    assert inconclusive.value.code == "stars_refund_inconclusive"
+    pending = await billing.stars_reviews(db, status="open", limit=10)
+    assert pending[0]["refund_state"] == "pending"
+    visible = True
+    complete = await billing.reconcile_unmatched_stars_refund(db, actor, event_id)
+    assert complete and complete["refund_state"] == "succeeded"
+    duplicate = await billing.complete_unmatched_stars_refund(
+        db, charge_id="unmatched-authentic-charge", total_amount=149, currency="XTR"
+    )
+    assert duplicate and duplicate["refund_state"] == "succeeded"
+    assert await billing.stars_reviews(db, status="open", limit=10) == []
+    assert len(await billing.stars_reviews(db, status="resolved", limit=10)) == 1
+    assert await db.scalar(select(func.count()).select_from(Subscription)) == 0
+
+
+async def test_unmatched_refund_cannot_intercept_legitimate_stars_payment(db, monkeypatch) -> None:
+    from zooffer.core.errors import ValidationAppError
+    from zooffer.services import billing_service as billing
+
+    monkeypatch.setattr(settings, "telegram_stars_enabled", True)
+    buyer = await _stars_account(db, telegram_id="990001")
+    buyer.role = "superadmin"
+    buyer_id = buyer.id
+    plan = await _plan(db)
+    plan.stars_amount = 149
+    await db.commit()
+    order, _ = await billing.prepare_stars_order(db, buyer, plan.code)
+    payload = billing.stars_invoice_payload(order)
+    await billing.validate_stars_precheckout(
+        db,
+        payload=payload,
+        total_amount=149,
+        telegram_user_id=990001,
+        query_id="query-intercept",
+    )
+    await billing.record_stars_receipt_for_review(
+        db,
+        payload=payload,
+        charge_id="valid-charge-with-review",
+        telegram_user_id=990001,
+        total_amount=149,
+        currency="XTR",
+        reason="synthetic-review",
+    )
+    event_id = UUID((await billing.stars_reviews(db, status="open", limit=10))[0]["event_id"])
+    await billing.confirm_stars_payment(
+        db,
+        payload=payload,
+        charge_id="valid-charge-with-review",
+        telegram_user_id=990001,
+        total_amount=149,
+    )
+    view = (await billing.stars_reviews(db, status="open", limit=10))[0]
+    assert view["can_resolve"] and not view["can_refund"]
+    with pytest.raises(ValidationAppError):
+        await billing.refund_unmatched_stars_receipt(db, buyer, event_id, reason="Forbidden")
+    await db.rollback()
+    # Re-load actor after rollback to avoid async expired ORM attributes.
+    actor = await db.scalar(select(User).where(User.id == buyer_id))
+    assert actor is not None
+    resolved = await billing.resolve_stars_review(db, actor, event_id, reason="Order accounted")
+    assert resolved["refund_state"] == "matched"
+    assert await db.scalar(select(func.count()).select_from(Subscription)) == 1
+
+
+async def test_admin_stars_review_permissions_and_mock_refund(client, db, monkeypatch) -> None:
+    from zooffer.services import billing_service as billing
+
+    await register(client, "review-admin@example.com")
+    me = (await client.get("/api/v1/auth/me")).json()["user"]
+    assert (await client.get("/api/v1/admin/stars-reviews")).status_code == 403
+    await _set_role(db, me["public_id"], "admin")
+    assert (await client.get("/api/v1/admin/stars-reviews")).status_code == 403
+    setup = await client.post("/api/v1/auth/mfa/setup")
+    confirm = await client.post(
+        "/api/v1/auth/mfa/confirm", json={"code": pyotp.TOTP(setup.json()["secret"]).now()}
+    )
+    assert confirm.status_code == 200, confirm.text
+    client.headers["X-CSRF-Token"] = confirm.json()["csrf_token"]
+    await billing.record_stars_receipt_for_review(
+        db,
+        payload="stars:orphan-fixture",
+        charge_id="orphan-api-fixture",
+        telegram_user_id=900123,
+        total_amount=149,
+        currency="XTR",
+        reason="stars_order_not_found",
+    )
+    listing = await client.get("/api/v1/admin/stars-reviews")
+    assert listing.status_code == 200, listing.text
+    item = listing.json()["items"][0]
+    assert item["can_refund"] and "telegram_user_id" not in item
+    url = f"/api/v1/admin/stars-reviews/{item['event_id']}/refund"
+    denied = await client.post(url, json={"reason": "Synthetic test"})
+    assert denied.status_code == 403
+    await _set_role(db, me["public_id"], "superadmin")
+    calls = []
+
+    class MockProvider:
+        async def refund(self, charge, amount, key, metadata=None):
+            calls.append((charge, amount, metadata))
+            return "mock-provider-refund"
+
+    monkeypatch.setattr(billing, "get_payment_provider", lambda name=None: MockProvider())
+    done = await client.post(url, json={"reason": "Synthetic refund"})
+    assert done.status_code == 200, done.text
+    assert done.json()["refund_state"] == "succeeded"
+    assert not done.json()["can_refund"]
+    assert calls == [("orphan-api-fixture", 149, {"telegram_user_id": 900123})]
+    again = await client.post(url, json={"reason": "Duplicate denied"})
+    assert again.status_code == 422
+    assert len(calls) == 1
+    verified = await client.get("/api/v1/admin/stars-reviews?status=resolved")
+    assert verified.json()["items"][0]["refund_state"] == "succeeded"
+    reconcile = await client.get("/api/v1/admin/payments-reconcile")
+    assert reconcile.json()["unmatched_refunded_stars"] == 149
+
+
+async def test_pending_review_refund_blocks_late_stars_entitlement(db, monkeypatch) -> None:
+    from zooffer.core.errors import ValidationAppError
+    from zooffer.services import billing_service as billing
+    from zooffer.services.payments import PaymentProviderError
+
+    monkeypatch.setattr(settings, "telegram_stars_enabled", True)
+    buyer = await _stars_account(db, telegram_id="991001")
+    plan = await _plan(db)
+    plan.stars_amount = 149
+    buyer.role = "superadmin"
+    await db.commit()
+    order, _ = await billing.prepare_stars_order(db, buyer, plan.code)
+    payload = billing.stars_invoice_payload(order)
+    await billing.validate_stars_precheckout(
+        db,
+        payload=payload,
+        total_amount=149,
+        telegram_user_id=991001,
+        query_id="late-query",
+    )
+    await billing.record_stars_receipt_for_review(
+        db,
+        payload=payload,
+        charge_id="late-fixture",
+        telegram_user_id=991001,
+        total_amount=149,
+        currency="XTR",
+        reason="synthetic-delayed-receipt",
+    )
+    event_id = UUID((await billing.stars_reviews(db, status="open", limit=10))[0]["event_id"])
+
+    class MockProvider:
+        async def refund(self, *args, **kwargs):
+            raise PaymentProviderError("Uncertain response", code="stars_refund_failed")
+
+    monkeypatch.setattr(billing, "get_payment_provider", lambda name=None: MockProvider())
+    with pytest.raises(PaymentProviderError):
+        await billing.refund_unmatched_stars_receipt(
+            db, buyer, event_id, reason="Synthetic pending"
+        )
+    with pytest.raises(ValidationAppError) as blocked:
+        await billing.confirm_stars_payment(
+            db,
+            payload=payload,
+            charge_id="late-fixture",
+            telegram_user_id=991001,
+            total_amount=149,
+        )
+    assert blocked.value.code == "stars_refund_in_progress"
+    await db.rollback()
+    assert await db.scalar(select(func.count()).select_from(Subscription)) == 0
+
+
+async def test_stars_waits_for_existing_legacy_paid_period(db, monkeypatch):
+    from zooffer.core.errors import ValidationAppError
+    from zooffer.services import billing_service as billing
+
+    monkeypatch.setattr(settings, "telegram_stars_enabled", True)
+    buyer = await _stars_account(db, telegram_id="991002")
+    plan = await _plan(db)
+    plan.stars_amount = 149
+    db.add(
+        Subscription(
+            id=uuid4(),
+            user_id=buyer.id,
+            plan_id=plan.id,
+            provider="fake",
+            status="active",
+            current_period_start=utcnow(),
+            current_period_end=utcnow() + timedelta(days=15),
+        )
+    )
+    await db.commit()
+    with pytest.raises(ValidationAppError) as blocked:
+        await billing.prepare_stars_order(db, buyer, plan.code)
+    assert blocked.value.code == "stars_legacy_period_active"
+    await db.rollback()
+    assert await db.scalar(select(func.count()).select_from(PaymentOrder)) == 0
+
+
+async def test_normal_stars_refund_uncertain_response_blocks_retry(db, monkeypatch) -> None:
+    from zooffer.core.errors import ValidationAppError
+    from zooffer.services import billing_service as billing
+    from zooffer.services.payments import PaymentProviderError
+
+    monkeypatch.setattr(settings, "telegram_stars_enabled", True)
+    buyer = await _stars_account(db, telegram_id="992001")
+    buyer.role = "superadmin"
+    plan = await _plan(db)
+    plan.stars_amount = 149
+    await db.commit()
+    order, _ = await billing.prepare_stars_order(db, buyer, plan.code)
+    payload = billing.stars_invoice_payload(order)
+    order_id = order.id
+    buyer_id = buyer.id
+    await billing.validate_stars_precheckout(
+        db,
+        payload=payload,
+        total_amount=149,
+        telegram_user_id=992001,
+        query_id="normal-refund",
+    )
+    await billing.confirm_stars_payment(
+        db,
+        payload=payload,
+        charge_id="normal-refund-fixture",
+        telegram_user_id=992001,
+        total_amount=149,
+    )
+    calls = []
+
+    class MockProvider:
+        async def refund(self, charge, amount, key, metadata=None):
+            calls.append(charge)
+            raise PaymentProviderError("Uncertain response", code="stars_refund_failed")
+
+    monkeypatch.setattr(billing, "get_payment_provider", lambda name=None: MockProvider())
+    with pytest.raises(PaymentProviderError):
+        await billing.admin_refund(db, buyer, order_id, reason="Synthetic refund")
+    detail = await billing.admin_payment_detail(db, order_id)
+    assert detail.refund_status == "pending" and not detail.can_refund
+    with pytest.raises(ValidationAppError):
+        await billing.admin_refund(db, buyer, order_id, reason="Duplicate denied")
+    await db.rollback()
+    assert calls == ["normal-refund-fixture"]
+    import httpx
+
+    from zooffer.services.payments import TelegramStarsProvider
+
+    def provider_history(request: httpx.Request) -> httpx.Response:
+        assert request.url.path.endswith("/getStarTransactions")
+        return httpx.Response(
+            200,
+            json={
+                "ok": True,
+                "result": {
+                    "transactions": [
+                        {
+                            "id": "normal-refund-fixture",
+                            "amount": 149,
+                            "receiver": {"type": "user", "user": {"id": 992001}},
+                        }
+                    ]
+                },
+            },
+        )
+
+    real_adapter = TelegramStarsProvider(
+        bot_token="123456:TEST_TOKEN_FOR_UNIT_TESTS_ONLY",
+        transport=httpx.MockTransport(provider_history),
+    )
+    monkeypatch.setattr(billing, "get_payment_provider", lambda name=None: real_adapter)
+    buyer = await db.get(User, buyer_id)
+    assert buyer is not None
+    await billing.reconcile_normal_stars_refund(db, buyer, order_id)
+    detail = await billing.admin_payment_detail(db, order_id)
+    assert detail.order.status == "refunded" and detail.refund_status == "succeeded"
+
+
+async def test_stars_reconciliation_only_matches_exact_outgoing_transaction() -> None:
+    import json
+
+    import httpx
+
+    from zooffer.services.payments import TelegramStarsProvider
+
+    calls = []
+    outgoing = {
+        "id": "charge",
+        "amount": 149,
+        "receiver": {"type": "user", "user": {"id": 12345}},
+    }
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        assert request.url.path.endswith("/getStarTransactions")
+        calls.append(json.loads(request.content))
+        return httpx.Response(
+            200,
+            json={
+                "ok": True,
+                "result": {
+                    "transactions": [
+                        {
+                            "id": "charge",
+                            "amount": 149,
+                            "source": {"type": "user", "user": {"id": 12345}},
+                        },
+                        {"id": "charge", "amount": 1, "receiver": outgoing["receiver"]},
+                        {
+                            "id": "charge",
+                            "amount": 149,
+                            "receiver": {"type": "user", "user": {"id": 6}},
+                        },
+                        outgoing,
+                    ]
+                },
+            },
+        )
+
+    provider = TelegramStarsProvider(
+        bot_token="123456:TEST_TOKEN_FOR_UNIT_TESTS_ONLY", transport=httpx.MockTransport(respond)
+    )
+    assert await provider.find_refund(charge_id="charge", payer_id=12345, stars_amount=149)
+    assert not await provider.find_refund(charge_id="different", payer_id=12345, stars_amount=149)
+    assert calls == [{"offset": 0, "limit": 100}, {"offset": 0, "limit": 100}]
