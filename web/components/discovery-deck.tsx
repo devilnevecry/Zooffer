@@ -17,6 +17,7 @@ import {
 } from "./icons";
 import { Modal } from "./modal";
 import { useToast } from "./toast-provider";
+import { accountCompletionPath, needsAccountCompletion } from "@/lib/navigation";
 import { api, ClientApiError } from "@/lib/client";
 import {
   formatAge,
@@ -59,7 +60,7 @@ export function DiscoveryDeck({ initialFeed }: { initialFeed: DiscoveryFeed | nu
   const next = items[1] ?? null;
 
   const loadMore = useCallback(async () => {
-    if (!user || loadingMore || !hasMore) return;
+    if (!user || needsAccountCompletion(user) || loadingMore || !hasMore) return;
     setLoadingMore(true);
     try {
       const query = cursor ? `&cursor=${encodeURIComponent(cursor)}` : "";
@@ -79,7 +80,7 @@ export function DiscoveryDeck({ initialFeed }: { initialFeed: DiscoveryFeed | nu
   }, [user, loadingMore, hasMore, cursor]);
 
   useEffect(() => {
-    if (items.length > 2 || !hasMore || !user) return;
+    if (items.length > 2 || !hasMore || !user || needsAccountCompletion(user)) return;
     const timer = window.setTimeout(() => {
       void loadMore();
     }, 200);
@@ -107,6 +108,10 @@ export function DiscoveryDeck({ initialFeed }: { initialFeed: DiscoveryFeed | nu
     if (busy || leaving || !current) return;
     if (!user) {
       router.push("/register?next=/discovery");
+      return;
+    }
+    if (needsAccountCompletion(user)) {
+      router.push(accountCompletionPath("/discovery"));
       return;
     }
     setBusy(true);
@@ -172,6 +177,10 @@ export function DiscoveryDeck({ initialFeed }: { initialFeed: DiscoveryFeed | nu
       router.push("/login?next=/discovery");
       return;
     }
+    if (needsAccountCompletion(user)) {
+      router.push(accountCompletionPath("/discovery"));
+      return;
+    }
     const saved = favorites.has(current.public_id);
     try {
       await api(`/api/v1/favorites/${current.public_id}`, {
@@ -192,6 +201,10 @@ export function DiscoveryDeck({ initialFeed }: { initialFeed: DiscoveryFeed | nu
   const undo = async () => {
     if (!user) {
       router.push("/login?next=/discovery");
+      return;
+    }
+    if (needsAccountCompletion(user)) {
+      router.push(accountCompletionPath("/discovery"));
       return;
     }
     try {

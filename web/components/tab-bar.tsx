@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { accountCompletionPath, needsAccountCompletion } from "@/lib/navigation";
 import { useAuth } from "./auth-provider";
 import { ChatIcon, HeartIcon, SearchIcon, SparkIcon, UserIcon } from "./icons";
 
@@ -27,7 +28,11 @@ export function TabBar() {
             ? pathname === "/account" || pathname === "/login" || pathname === "/register"
             : pathname.startsWith(item.href);
         const href =
-          !user && item.href.startsWith("/account") ? `/login?next=${item.href}` : item.href;
+          item.href.startsWith("/account") && user && needsAccountCompletion(user)
+            ? accountCompletionPath(item.href)
+            : !user && item.href.startsWith("/account")
+              ? `/login?next=${item.href}`
+              : item.href;
         return (
           <Link key={item.href} href={href} aria-current={active ? "page" : undefined}>
             <Icon />

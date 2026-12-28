@@ -19,6 +19,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   const me = await requireMe("/admin");
   if (!STAFF_ROLES.has(me.user.role)) redirect("/account");
   if (!me.user.mfa_enabled) redirect("/account/settings#mfa");
+  if (!me.user.mfa_verified) redirect("/complete-account?next=%2Fadmin");
 
   return (
     <div className="page account-page admin-page">

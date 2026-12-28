@@ -4,6 +4,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
+import { AccountCompletion } from "../account-completion";
+import { needsAccountCompletion } from "@/lib/navigation";
 import { useAuth } from "../auth-provider";
 import { ChatIcon, HeartIcon, SearchIcon, SparkIcon, UserIcon } from "../icons";
 import { api, ClientApiError } from "@/lib/client";
@@ -344,7 +346,7 @@ function MiniAppSessionGate({
   sdkChecked: boolean;
   children: ReactNode;
 }) {
-  const { setSession } = useAuth();
+  const { user, setSession } = useAuth();
   const [status, setStatus] = useState<"loading" | "ready" | "outside" | "error">("loading");
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -452,6 +454,7 @@ function MiniAppSessionGate({
     );
   }
 
+  if (user && needsAccountCompletion(user)) return <AccountCompletion miniApp />;
   return <MiniAppChrome>{children}</MiniAppChrome>;
 }
 

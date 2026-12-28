@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { useAuth } from "./auth-provider";
 import { FlagIcon } from "./icons";
@@ -9,7 +9,25 @@ import { Modal } from "./modal";
 import { useToast } from "./toast-provider";
 import { api, ClientApiError } from "@/lib/client";
 
-type ReportTarget = "listing" | "animal" | "message" | "user";
+export type ReportTarget =
+  | "listing"
+  | "animal"
+  | "message"
+  | "user"
+  | "story"
+  | "story_comment"
+  | "video"
+  | "event"
+  | "question"
+  | "answer"
+  | "channel"
+  | "channel_post"
+  | "lost"
+  | "place"
+  | "organization"
+  | "service"
+  | "shop"
+  | "product";
 
 const REASONS: { value: string; label: string }[] = [
   { value: "spam", label: "Спам или реклама" },
@@ -31,6 +49,8 @@ export function ReportButton({
   label?: string;
   className?: string;
 }) {
+  const reasonId = useId();
+  const detailsId = useId();
   const { user } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
@@ -90,9 +110,9 @@ export function ReportButton({
             Zooffer.
           </p>
           <div className="field">
-            <label htmlFor="report-reason">Причина</label>
+            <label htmlFor={reasonId}>Причина</label>
             <select
-              id="report-reason"
+              id={reasonId}
               className="input"
               value={reason}
               onChange={(event) => setReason(event.target.value)}
@@ -105,9 +125,9 @@ export function ReportButton({
             </select>
           </div>
           <div className="field">
-            <label htmlFor="report-details">Подробности (необязательно)</label>
+            <label htmlFor={detailsId}>Подробности (необязательно)</label>
             <textarea
-              id="report-details"
+              id={detailsId}
               className="textarea"
               value={details}
               onChange={(event) => setDetails(event.target.value)}
@@ -117,7 +137,11 @@ export function ReportButton({
             />
             <span className="field-hint">{details.length} / 1000</span>
           </div>
-          {error && <p className="form-error">{error}</p>}
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
           <div className="btn-row">
             <button type="submit" className="btn btn-primary" disabled={sending}>
               {sending ? "Отправляем…" : "Отправить жалобу"}

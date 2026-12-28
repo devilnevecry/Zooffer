@@ -12,7 +12,7 @@ from playwright.sync_api import sync_playwright, expect
 NOW = "2026-01-01T00:00:00Z"
 OWNER = {"display_name": "Тестовый владелец"}
 USER = {"public_id": "fixture", "email": None, "role": "user", "first_name": "Тест", "last_name": None,
-        "city_id": None, "onboarding_completed": True, "mfa_enabled": False, "created_at": NOW}
+        "city_id": None, "onboarding_completed": True, "mfa_enabled": False, "mfa_required": False, "mfa_verified": False, "created_at": NOW}
 PLAN = {"code": "plus", "name": "Plus", "description": "Тестовый тариф", "price_kopecks": 10000,
         "currency": "RUB", "stars_amount": 50, "period_days": 30, "entitlements": [], "is_placeholder_price": False}
 PREVIEW = {"can_buy": True, "reason": "", "current_plan": None, "plan_name": "Plus", "description": "",
@@ -20,6 +20,8 @@ PREVIEW = {"can_buy": True, "reason": "", "current_plan": None, "plan_name": "Pl
            "base_stars": 50, "charge_stars": 50, "credit_stars": 0, "upgrade": False, "renewal": False}
 REQUESTS = []
 ME = {"user": USER, "csrf_token": "fixture-only"}
+WRITES = []
+REVIEWS = [{"target_type":"story","target_public_id":"fixture-story","status":"pending","title":"Тестовая история","preview":"Текст для проверки","reason":None,"updated_at":NOW}]
 BASE = os.environ.get("ZOFFER_TEST_BASE", "http://127.0.0.1:3100")
 ARTIFACTS = Path(os.environ.get("ZOFFER_TEST_ARTIFACTS", "/tmp/zooffer-ui"))
 ARTIFACTS.mkdir(parents=True, exist_ok=True)
@@ -57,6 +59,14 @@ class Fixture(BaseHTTPRequestHandler):
             self.send_json(ME)
         elif path == "/api/v1/notifications/unread-count":
             self.send_json({"unread_count": 0})
+        elif path == "/api/v1/admin/listings":
+            self.send_json({"items": [], "meta": {}})
+        elif path == "/api/v1/admin/content-reviews":
+            from urllib.parse import parse_qs
+            status = parse_qs(urlparse(self.path).query).get("status", ["pending"])[0]
+            self.send_json({"items": [item for item in REVIEWS if item["status"] == status]})
+        elif path == "/api/v1/listings":
+            self.send_json([])
         elif path == "/api/v1/public/dictionaries":
             self.send_json({"regions": [], "cities": [], "breeds": []})
         elif path == "/api/v1/public/home":
@@ -73,13 +83,40 @@ class Fixture(BaseHTTPRequestHandler):
     def do_POST(self):
         path = urlparse(self.path).path
         REQUESTS.append(("POST", path))
-        self.rfile.read(int(self.headers.get("Content-Length", "0")))
-        if path == "/api/v1/auth/telegram/miniapp":
+        raw = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+        body = json.loads(raw) if raw else {}
+        WRITES.append((path, body, self.headers.get("X-CSRF-Token")))
+        if path == "/api/v1/auth/mfa/verify":
+            if body != {"code": "123456"}:
+                self.send_json({"error": {"message": "Неверный код"}}, 403)
+                return
+            ME["user"] = {**ME["user"], "mfa_required": False, "mfa_verified": True}
+            ME["csrf_token"] = "fixture-rotated"
+            self.send_json(ME)
+        elif path == "/api/v1/auth/telegram/miniapp":
             self.send_json(ME)
         elif path == "/api/v1/billing/preview":
             self.send_json(PREVIEW)
+        elif path == "/api/v1/reports":
+            self.send_json({"public_id":"fixture-report"})
+        elif path == "/api/v1/admin/content-reviews/story/fixture-story":
+            REVIEWS[0]["status"] = "approved" if body["action"] == "approve" else "rejected"
+            REVIEWS[0]["reason"] = body["reason"]
+            self.send_json(REVIEWS[0])
         else:
             self.send_json({}, 403)
+
+    def do_PATCH(self):
+        path = urlparse(self.path).path
+        raw = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+        body = json.loads(raw)
+        REQUESTS.append(("PATCH", path))
+        WRITES.append((path, body, self.headers.get("X-CSRF-Token")))
+        if path == "/api/v1/auth/profile" and all(body.get(key) is True for key in ("accepted_terms", "accepted_privacy", "confirm_adult")) and body.get("first_name"):
+            ME["user"] = {**ME["user"], "first_name": body["first_name"], "onboarding_completed": True}
+            self.send_json(ME["user"])
+        else:
+            self.send_json({"error": {"message": "Разрешения обязательны"}}, 422)
 
 
 def check_no_overflow(page):
@@ -103,6 +140,23 @@ def main():
         expect(desktop.get_by_text("Ищут", exact=True)).to_be_visible()
         expect(desktop.get_by_text("Кошка", exact=True)).to_be_visible()
         desktop.screenshot(path=ARTIFACTS / "lost-desktop.png", full_page=True)
+        # Report stays inside local fixture; focus must remain in dialog after input changes.
+        report = desktop.get_by_role("button", name="Пожаловаться", exact=True)
+        report.click()
+        dialog = desktop.get_by_role("dialog")
+        expect(dialog).to_be_visible()
+        detail = dialog.get_by_label("Подробности (необязательно)")
+        detail.fill("Тестовая жалоба")
+        expect(detail).to_be_focused()
+        desktop.keyboard.press("Escape")
+        expect(dialog).to_have_count(0)
+        expect(report).to_be_focused()
+        report.click()
+        dialog.get_by_label("Причина").select_option("other")
+        detail.fill("Только локальная проверка.")
+        dialog.get_by_role("button",name="Отправить жалобу").click()
+        expect(dialog).to_have_count(0)
+        assert any(path=="/api/v1/reports" and body["target_type"]=="lost" for path,body,_ in WRITES)
         desktop.goto(BASE + "/market")
         expect(desktop.get_by_text("Игрушка", exact=True)).to_be_visible()
         expect(desktop.get_by_text("125,50", exact=False)).to_be_visible()
@@ -157,10 +211,58 @@ def main():
         expect(mini.get_by_text("100 ₽", exact=True)).to_have_count(0)
         check_no_overflow(mini)
         mini.screenshot(path=ARTIFACTS / "miniapp-dark-payment-disabled.png", full_page=True)
+        # Pending Telegram account: cannot access Mini App actions before explicit consent.
+        ME["user"] = {**USER, "first_name": None, "onboarding_completed": False}
+        mini.reload()
+        expect(mini.get_by_role("heading", name="Завершите настройку")).to_be_visible(timeout=15000)
+        expect(mini.get_by_role("button", name="Создать профиль")).to_be_disabled()
+        expect(mini.get_by_role("heading", name="Подписка", exact=True)).to_have_count(0)
+        mini.get_by_label("Публичное имя").fill("Тест")
+        mini.get_by_label("Мне исполнилось 18 лет.").check()
+        mini.get_by_role("checkbox", name="Я ознакомился с условиями использования").check()
+        expect(mini.get_by_role("button", name="Создать профиль")).to_be_disabled()
+        mini.get_by_role("checkbox", name="Я ознакомился с политикой конфиденциальности").check()
+        expect(mini.get_by_role("button", name="Создать профиль")).to_be_enabled()
+        mini.screenshot(path=ARTIFACTS / "miniapp-onboarding-fixture.png", full_page=True)
+        mini.get_by_role("button", name="Создать профиль").click()
+        expect(mini.get_by_role("heading", name="Подписка", exact=True)).to_be_visible(timeout=15000)
+        # Web: MFA is verified first; then explicit consent. No external redirect.
+        ME["user"] = {**USER, "mfa_enabled": True, "mfa_required": True, "mfa_verified": False, "onboarding_completed": False}
+        ME["csrf_token"] = "fixture-only"
+        desktop.goto(BASE + "/account/listings/new")
+        expect(desktop.get_by_role("heading", name="Подтвердите вход")).to_be_visible()
+        assert "/complete-account" in desktop.url
+        desktop.get_by_label("Код подтверждения").fill("000000")
+        desktop.get_by_role("button", name="Подтвердить").click()
+        expect(desktop.get_by_text("Неверный код", exact=True)).to_be_visible()
+        desktop.get_by_label("Код подтверждения").fill("123456")
+        desktop.get_by_role("button", name="Подтвердить").click()
+        expect(desktop.get_by_role("heading", name="Завершите настройку")).to_be_visible()
+        desktop.get_by_label("Публичное имя").fill("Тест")
+        desktop.get_by_label("Мне исполнилось 18 лет.").check()
+        desktop.get_by_role("checkbox", name="Я ознакомился с условиями использования").check()
+        desktop.get_by_role("checkbox", name="Я ознакомился с политикой конфиденциальности").check()
+        desktop.get_by_role("button", name="Создать профиль").click()
+        expect(desktop.get_by_role("heading", name="Новое объявление")).to_be_visible(timeout=15000)
+        assert WRITES[-1][0] == "/api/v1/auth/profile" and WRITES[-1][2] == "fixture-rotated"
+        ME["user"] = {**ME["user"], "role":"moderator", "mfa_verified":True}
+        desktop.goto(BASE + "/admin/moderation")
+        expect(desktop.get_by_role("heading", name="Материалы сообщества")).to_be_visible()
+        expect(desktop.get_by_role("heading", name="Тестовая история")).to_be_visible()
+        approve = desktop.get_by_role("button", name="Одобрить",exact=True)
+        expect(approve).to_be_disabled()
+        desktop.get_by_label("Обоснование решения", exact=False).fill("Проверено на тестовой записи")
+        approve.click()
+        expect(desktop.get_by_text("Нет материалов с этим статусом")).to_be_visible()
+        desktop.get_by_role("button",name="Одобрено",exact=True).click()
+        expect(desktop.get_by_role("heading",name="Тестовая история")).to_be_visible()
+        desktop.screenshot(path=ARTIFACTS / "admin-review-fixture.png",full_page=True)
+        desktop.goto(BASE + "/login?next=%2F%5Cevil.example")
+        expect(desktop).to_have_url(BASE + "/account")
         browser.close()
     api.shutdown()
     assert not any(method == "POST" and path in ("/api/v1/billing/orders", "/api/v1/billing/stars/invoice") for method,path in REQUESTS)
-    print("Community directory + mobile layout + failed/empty states + disabled Telegram checkout: passed")
+    print("Community, mobile/dark layout, pilot gates, Telegram checkout guard, consent/MFA, report focus and admin moderation: passed")
 
 
 if __name__ == "__main__":

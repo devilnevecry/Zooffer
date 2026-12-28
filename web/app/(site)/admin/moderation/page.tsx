@@ -1,11 +1,16 @@
+import {
+  ContentReviewBoard,
+  type ContentReviewList,
+} from "@/components/admin/content-review-board";
 import { ModerationBoard } from "@/components/admin/moderation-board";
 import { serverFetch } from "@/lib/api";
 import type { AdminListingList } from "@/lib/types";
 
 export default async function AdminModerationPage() {
-  const data = await serverFetch<AdminListingList>(
-    "/api/v1/admin/listings?status=pending_moderation",
-  );
+  const [data, community] = await Promise.all([
+    serverFetch<AdminListingList>("/api/v1/admin/listings?status=pending_moderation"),
+    serverFetch<ContentReviewList>("/api/v1/admin/content-reviews?status=pending&limit=100"),
+  ]);
 
   if (!data) {
     return (
@@ -28,6 +33,7 @@ export default async function AdminModerationPage() {
         </div>
       </div>
       <ModerationBoard initial={data} />
+      <ContentReviewBoard initial={community} />
     </>
   );
 }

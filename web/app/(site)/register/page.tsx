@@ -4,6 +4,7 @@ import { Suspense } from "react";
 
 import { AuthShell } from "@/components/auth-shell";
 import { TelegramAuth } from "@/components/telegram-auth";
+import { accountCompletionPath, needsAccountCompletion } from "@/lib/navigation";
 import { getMe } from "@/lib/api";
 
 export const metadata: Metadata = {
@@ -14,12 +15,13 @@ export const metadata: Metadata = {
 
 export default async function RegisterPage() {
   const me = await getMe();
-  if (me) redirect("/account");
+  if (me)
+    redirect(needsAccountCompletion(me.user) ? accountCompletionPath("/account") : "/account");
 
   return (
     <AuthShell
       title="Аккаунт через Telegram"
-      subtitle="Подтвердите вход в Telegram — профиль создастся автоматически. Имя видно другим, контакты остаются приватными."
+      subtitle="Подтвердите вход в Telegram, затем самостоятельно укажите публичное имя и примите условия. Контакты остаются приватными."
     >
       <Suspense fallback={<div className="loading-line" />}>
         <TelegramAuth intent="register" />

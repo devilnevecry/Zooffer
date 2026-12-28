@@ -1,6 +1,21 @@
 import Link from "next/link";
+import { ReportButton, type ReportTarget } from "./report-button";
 import { ArrowIcon, PawIcon, ShieldIcon } from "./icons";
 import { getDirectory, type DirectoryKind } from "@/lib/community";
+
+const reportKinds: Record<DirectoryKind, ReportTarget> = {
+  lost: "lost",
+  places: "place",
+  services: "service",
+  shops: "shop",
+  products: "product",
+  organizations: "organization",
+  channels: "channel",
+  stories: "story",
+  qa: "question",
+  events: "event",
+  video: "video",
+};
 
 type Props = {
   title: string;
@@ -89,6 +104,9 @@ export async function CommunityDirectory({ title, lead, path, sections, note }: 
                           ))}
                         </ul>
                       )}
+                      <div className="community-card-actions">
+                        <ReportButton targetType={reportKinds[kind]} targetId={item.id} />
+                      </div>
                     </li>
                   ))}
                 </ul>

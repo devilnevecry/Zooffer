@@ -9,6 +9,7 @@ import { BellIcon, ChatIcon, HeartIcon, PawIcon, PlusIcon, SearchIcon, UserIcon 
 import { Wordmark } from "./wordmark";
 import { ThemeToggle } from "./theme-toggle";
 import { api } from "@/lib/client";
+import { accountCompletionPath, needsAccountCompletion } from "@/lib/navigation";
 import { initials } from "@/lib/format";
 import type { UnreadCount } from "@/lib/types";
 
@@ -26,7 +27,8 @@ export function SiteHeader() {
   const { user } = useAuth();
   const [unread, setUnread] = useState(0);
   const [scrolled, setScrolled] = useState(false);
-  const unreadCount = user ? unread : 0;
+  const pending = Boolean(user && needsAccountCompletion(user));
+  const unreadCount = user && !pending ? unread : 0;
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24);
@@ -36,7 +38,7 @@ export function SiteHeader() {
   }, []);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || pending) return;
     const controller = new AbortController();
     const load = async () => {
       try {
@@ -54,7 +56,7 @@ export function SiteHeader() {
       controller.abort();
       window.clearInterval(timer);
     };
-  }, [user, pathname]);
+  }, [user, pathname, pending]);
 
   return (
     <header className="site-header" data-scrolled={scrolled}>
@@ -91,7 +93,14 @@ export function SiteHeader() {
             <PawIcon />
           </Link>
           <ThemeToggle />
-          {user ? (
+          {pending ? (
+            <Link
+              href={accountCompletionPath(pathname || "/account")}
+              className="btn btn-secondary btn-sm complete-header"
+            >
+              Завершить вход
+            </Link>
+          ) : user ? (
             <>
               <Link
                 href="/account/favorites"

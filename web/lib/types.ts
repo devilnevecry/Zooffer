@@ -117,6 +117,8 @@ export interface SelfUser {
   city_id: number | null;
   onboarding_completed: boolean;
   mfa_enabled: boolean;
+  mfa_required: boolean;
+  mfa_verified: boolean;
   created_at: string;
 }
 

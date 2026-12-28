@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, type MouseEvent, type ReactNode } from "react";
 
 import { CloseIcon } from "./icons";
 
@@ -20,6 +20,11 @@ export function Modal({
   children: ReactNode;
   wide?: boolean;
 }) {
+  const titleId = useId();
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  }, [onClose]);
   const panelRef = useRef<HTMLDivElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
 
@@ -28,21 +33,30 @@ export function Modal({
     previousFocus.current = document.activeElement as HTMLElement | null;
     const panel = panelRef.current;
     const first = panel?.querySelector<HTMLElement>(focusableSelector);
-    first?.focus();
+    (first ?? panel)?.focus();
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        onClose();
+        closeRef.current();
         return;
       }
       if (event.key !== "Tab" || !panel) return;
       const items = Array.from(panel.querySelectorAll<HTMLElement>(focusableSelector)).filter(
         (item) => item.offsetParent !== null,
       );
-      if (!items.length) return;
+      if (!items.length) {
+        event.preventDefault();
+        panel.focus();
+        return;
+      }
+      if (!panel.contains(document.activeElement)) {
+        event.preventDefault();
+        items[0].focus();
+        return;
+      }
       const firstItem = items[0];
       const lastItem = items[items.length - 1];
       if (event.shiftKey && document.activeElement === firstItem) {
@@ -58,9 +72,9 @@ export function Modal({
     return () => {
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = previousOverflow;
-      previousFocus.current?.focus();
+      if (previousFocus.current?.isConnected) previousFocus.current.focus();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -74,11 +88,12 @@ export function Modal({
         className={wide ? "modal-panel modal-wide" : "modal-panel"}
         role="dialog"
         aria-modal="true"
-        aria-labelledby="modal-title"
+        aria-labelledby={titleId}
+        tabIndex={-1}
         ref={panelRef}
       >
         <div className="modal-head">
-          <h2 id="modal-title">{title}</h2>
+          <h2 id={titleId}>{title}</h2>
           <button type="button" className="icon-button" onClick={onClose} aria-label="Закрыть">
             <CloseIcon />
           </button>

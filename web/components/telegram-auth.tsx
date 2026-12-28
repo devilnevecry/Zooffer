@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useAuth } from "./auth-provider";
 import { api, ClientApiError } from "@/lib/client";
-import { safeNext } from "@/lib/navigation";
+import { accountCompletionPath, needsAccountCompletion, safeNext } from "@/lib/navigation";
 import type { AuthResponse, TelegramLoginPayload } from "@/lib/types";
 
 const botUsername = process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME ?? "";
@@ -47,7 +47,7 @@ export function TelegramAuth({ intent = "login" }: { intent?: "login" | "registe
           body: payload,
         });
         setSession(session);
-        router.replace(next);
+        router.replace(needsAccountCompletion(session.user) ? accountCompletionPath(next) : next);
         router.refresh();
       } catch (err) {
         setError(
@@ -74,7 +74,6 @@ export function TelegramAuth({ intent = "login" }: { intent?: "login" | "registe
     script.setAttribute("data-size", "large");
     script.setAttribute("data-radius", "12");
     script.setAttribute("data-userpic", "false");
-    script.setAttribute("data-request-access", "write");
     script.setAttribute("data-onauth", "onZoofferTelegramAuth(user)");
     host.appendChild(script);
     return () => {
@@ -113,7 +112,7 @@ export function TelegramAuth({ intent = "login" }: { intent?: "login" | "registe
       )}
 
       <p className="muted small">
-        Продолжая, вы принимаете{" "}
+        Перед созданием профиля вы сможете отдельно подтвердить{" "}
         <Link href="/legal/terms" className="text-link">
           условия
         </Link>{" "}

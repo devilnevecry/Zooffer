@@ -7307,3 +7307,94 @@ button {
   grid-column: 1 / -1;
   min-height: 152px;
 }
+.completion-page {
+  display: grid;
+  place-items: start center;
+  padding-inline: 16px;
+}
+.completion-panel {
+  display: grid;
+  gap: 24px;
+  width: min(100%, 560px);
+  padding: clamp(18px, 4vw, 32px);
+  margin-inline: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  text-align: start;
+}
+.completion-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.completion-head h1 {
+  font-size: clamp(1.4rem, 4.8vw, 2rem);
+  margin-top: 7px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.completion-mark {
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  background: var(--surface-2);
+  color: var(--brand-600);
+  inline-size: 48px;
+  block-size: 48px;
+  flex: none;
+}
+.completion-form {
+  display: grid;
+  gap: 16px;
+}
+.completion-form > p {
+  color: var(--ink-2);
+}
+.completion-form .check {
+  align-items: start;
+  min-height: 44px;
+  text-align: start;
+}
+.completion-form .check input {
+  margin-top: 5px;
+  flex: none;
+}
+.completion-form .btn {
+  min-height: 44px;
+}
+.tg-state.completion-panel {
+  align-self: start;
+  min-height: 0;
+  padding-top: max(24px, var(--tg-safe-top, 0px));
+  margin-top: 15px;
+}
+.community-card-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: auto;
+}
+.community-card-actions .btn {
+  min-height: 40px;
+}
+.review-list {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+}
+.review-decision {
+  display: grid;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 430px) {
+  .complete-header {
+    min-height: 40px;
+    padding-inline: 9px;
+    white-space: normal;
+    text-align: center;
+    font-size: 0.75rem;
+  }
+}

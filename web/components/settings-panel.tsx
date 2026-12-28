@@ -10,6 +10,7 @@ import { useToast } from "./toast-provider";
 import { api, ClientApiError } from "@/lib/client";
 import { formatDateTime } from "@/lib/format";
 import type {
+  AuthResponse,
   BlockedUser,
   Dictionaries,
   NotificationPreference,
@@ -50,7 +51,7 @@ export function SettingsPanel({
 }) {
   const router = useRouter();
   const showToast = useToast();
-  const { refresh } = useAuth();
+  const { refresh, setSession } = useAuth();
 
   const [profile, setProfile] = useState({
     firstName: user.first_name ?? "",
@@ -192,10 +193,11 @@ export function SettingsPanel({
     }
     setMfaBusy(true);
     try {
-      await api("/api/v1/auth/mfa/confirm", {
+      const session = await api<AuthResponse>("/api/v1/auth/mfa/confirm", {
         method: "POST",
         body: { code: mfaCode.trim() },
       });
+      setSession(session);
       setMfaEnabled(true);
       setMfaSetup(null);
       setMfaCode("");
@@ -219,10 +221,11 @@ export function SettingsPanel({
     }
     setMfaBusy(true);
     try {
-      await api("/api/v1/auth/mfa/disable", {
+      const session = await api<AuthResponse>("/api/v1/auth/mfa/disable", {
         method: "POST",
         body: { code: mfaCode.trim() },
       });
+      setSession(session);
       setMfaEnabled(false);
       setMfaCode("");
       await refresh();
