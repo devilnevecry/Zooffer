@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ListingCard } from "./listing-card";
 import { SearchFilters, type FilterValues } from "./search-filters";
 import { ArrowIcon, PawIcon, SearchIcon } from "./icons";
+import { publicPurposeEnabled } from "@/lib/release-policy";
 import { searchListings } from "@/lib/data";
 import type { Dictionaries, ListingPageData, Purpose } from "@/lib/types";
 
@@ -35,7 +36,7 @@ export async function SearchResults({
   basePath?: string;
   fixedPurposes?: Purpose[];
 }) {
-  const purposes = fixedPurposes ?? all(params.purpose);
+  const purposes = (fixedPurposes ?? all(params.purpose)).filter(publicPurposeEnabled);
   const query: Record<string, unknown> = {
     q: first(params.q) || undefined,
     purpose: purposes.length ? purposes : undefined,
@@ -161,7 +162,7 @@ export async function SearchResults({
                 <h2>{data ? "Ничего не нашлось" : "Не удалось загрузить объявления"}</h2>
                 <p>
                   {data
-                    ? "Попробуйте убрать часть фильтров или изменить запрос. Новые объявления появляются каждый день."
+                    ? "Попробуйте убрать часть фильтров или изменить запрос. Новые объявления появятся после проверки."
                     : "Проверьте соединение и попробуйте обновить страницу. Ваши фильтры сохранены в адресе."}
                 </p>
                 <div className="btn-row">

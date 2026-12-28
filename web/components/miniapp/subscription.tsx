@@ -39,7 +39,7 @@ export function MiniSubscription() {
         });
         const status = await openInvoice(invoice.invoice_url);
         if (status === "paid") {
-          showToast("Оплата получена. Подписка активирована.", "success");
+          showToast("Telegram подтвердил оплату. Проверяем статус подписки.", "success");
           state.reload();
         } else if (status === "cancelled") {
           showToast("Оплата отменена.", "default");
@@ -62,6 +62,7 @@ export function MiniSubscription() {
   }
 
   const current = state.data ?? fallback;
+  const canPay = current.payments_available && current.payment_provider === "telegram_stars";
 
   return (
     <div className="tg-stack">
@@ -71,23 +72,18 @@ export function MiniSubscription() {
         lead="План, дневной лимит показов и управление подпиской."
       />
 
-      {!current.payments_available && (
-        <p className="tg-hint">
-          Оплата в Telegram Stars сейчас недоступна. Списаний нет. Напишите в поддержку, если
-          проблема повторяется.
-        </p>
-      )}
-
       {plans.error && !plans.data && (
         <p className="muted small">Не удалось загрузить тарифы: {plans.error}</p>
       )}
 
       <SubscriptionManager
+        key={`${current.plan_code}:${current.status}:${current.current_period_end}:${current.payment_provider}:${canPay}`}
         initial={current}
+        miniApp
         plans={plans.data?.items ?? []}
         legalPath="/legal/offer"
-        onStarsInvoice={current.payments_available ? buyStars : undefined}
-        unavailableNote="Оплата в Telegram Stars пока недоступна. Списаний нет, внешние платёжные ссылки для цифровых товаров в Telegram не используются."
+        onStarsInvoice={canPay ? buyStars : undefined}
+        unavailableNote="Оплата в Telegram Stars сейчас недоступна. Списаний нет. Внешние платёжные ссылки для цифровых товаров в Telegram не используются."
       />
     </div>
   );

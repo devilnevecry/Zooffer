@@ -21,6 +21,8 @@ export function SiteFooter() {
             <h4>Платформа</h4>
             <Link href="/discovery">Подбор</Link>
             <Link href="/search">Поиск объявлений</Link>
+            <Link href="/community">Сообщество</Link>
+            <Link href="/market">Маркет</Link>
             <Link href="/account/listings/new">Разместить объявление</Link>
             <Link href="/partners">Партнёрам</Link>
           </div>

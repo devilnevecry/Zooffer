@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { ListingCard } from "../listing-card";
 import { SearchIcon } from "../icons";
 import { api } from "@/lib/client";
+import { COMMERCIAL_LISTINGS_ENABLED, publicPurposeEnabled } from "@/lib/release-policy";
 import type { ListingPageData, Purpose } from "@/lib/types";
 
 import { MiniEmpty, MiniError, MiniLoading, useMiniApi } from "./ui";
@@ -142,16 +143,18 @@ export function MiniSearch() {
         >
           Все
         </button>
-        {purposes.map((item) => (
-          <button
-            key={item.value}
-            type="button"
-            className={`tg-filter-chip${filters.purposes.includes(item.value) ? " active" : ""}`}
-            onClick={() => togglePurpose(item.value)}
-          >
-            {item.label}
-          </button>
-        ))}
+        {purposes
+          .filter((item) => publicPurposeEnabled(item.value))
+          .map((item) => (
+            <button
+              key={item.value}
+              type="button"
+              className={`tg-filter-chip${filters.purposes.includes(item.value) ? " active" : ""}`}
+              onClick={() => togglePurpose(item.value)}
+            >
+              {item.label}
+            </button>
+          ))}
       </div>
 
       <div className="tg-filter-row">
@@ -189,8 +192,12 @@ export function MiniSearch() {
             onChange={(event) => apply({ ...draft, sort: event.target.value })}
           >
             <option value="newest">Сначала новые</option>
-            <option value="price_asc">Цена по возрастанию</option>
-            <option value="price_desc">Цена по убыванию</option>
+            {COMMERCIAL_LISTINGS_ENABLED && (
+              <>
+                <option value="price_asc">Цена по возрастанию</option>
+                <option value="price_desc">Цена по убыванию</option>
+              </>
+            )}
           </select>
         </label>
       </div>

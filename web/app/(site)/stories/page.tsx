@@ -1,32 +1,19 @@
 import type { Metadata } from "next";
-
-import { serverFetch } from "@/lib/api";
+import { CommunityDirectory } from "@/components/community-directory";
 
 export const metadata: Metadata = {
   title: "Истории",
-  description: "Истории спасения и ухода на Zooffer.",
+  description: "Опыт владельцев питомцев, истории заботы и новые знакомства.",
+  alternates: { canonical: "/stories" },
 };
 
-export default async function StoriesPage() {
-  const data = await serverFetch<Record<string, unknown>>("/api/v1/stories");
-  const items = Array.isArray(data?.items) ? (data.items as Record<string, unknown>[]) : [];
+export default function DirectoryPage() {
   return (
-    <div className="page page-tight">
-      <div className="container">
-        <h1>Истории</h1>
-        {items.length === 0 ? (
-          <p>Пока нет опубликованных историй.</p>
-        ) : (
-          <ul>
-            {items.map((item) => (
-              <li key={String(item.public_id)}>
-                <strong>{String(item.title ?? "")}</strong>
-                {item.body ? <p>{String(item.body)}</p> : null}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
+    <CommunityDirectory
+      title="Истории"
+      lead="Опыт владельцев питомцев, истории заботы и новые знакомства."
+      path="/stories"
+      sections={[{ kind: "stories", heading: "Истории", empty: "Пока нет опубликованных историй" }]}
+    />
   );
 }

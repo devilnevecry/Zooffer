@@ -8,6 +8,7 @@ import { CheckIcon, DocumentIcon, ImageIcon, PawIcon } from "./icons";
 import { useToast } from "./toast-provider";
 import { api, ClientApiError } from "@/lib/client";
 import { ageFromBirthDate, formatAge, formatPrice, purposeLabel } from "@/lib/format";
+import { COMMERCIAL_LISTINGS_ENABLED, publicPurposeEnabled } from "@/lib/release-policy";
 import type { Dictionaries, OwnerAnimal, OwnerListing, Purpose, Species } from "@/lib/types";
 
 const steps = [
@@ -74,7 +75,7 @@ export function ListingWizard({
   });
 
   const [form, setForm] = useState({
-    purpose: (initialListing?.purpose ?? "sale") as Purpose,
+    purpose: (initialListing?.purpose ?? "adoption") as Purpose,
     name: initialAnimal?.name ?? "",
     species: initialAnimal?.species ?? "dog",
     breed: initialAnimal?.breed ?? "",
@@ -303,6 +304,10 @@ export function ListingWizard({
   };
 
   const publish = async () => {
+    if (!publicPurposeEnabled(form.purpose)) {
+      setError("Эта категория пока недоступна для публикации.");
+      return;
+    }
     if (!listingId || !animalId) {
       setError("Черновик ещё не сохранён. Вернитесь на шаг с фотографиями.");
       return;
@@ -374,31 +379,40 @@ export function ListingWizard({
           </div>
         )}
 
+        {!publicPurposeEnabled(form.purpose) && (
+          <div className="notice warn">
+            Категория пока недоступна для публикации. Существующий черновик остаётся в аккаунте.
+          </div>
+        )}
         {step === 0 && (
           <>
             <h2>Что вы хотите сделать?</h2>
             <p>
               {editing
                 ? "Цель объявления нельзя изменить после создания. Для другой цели создайте новое объявление."
-                : "От этого зависят поля, цена и то, как объявление увидят другие."}
+                : COMMERCIAL_LISTINGS_ENABLED
+                  ? "От этого зависят поля, цена и то, как объявление увидят другие."
+                  : "На этапе пилота доступны только бесплатное пристройство и переустройство животных."}
             </p>
             <div className="purpose-grid">
-              {purposes.map((purpose) => (
-                <button
-                  type="button"
-                  key={purpose.value}
-                  className="purpose-card"
-                  data-selected={form.purpose === purpose.value}
-                  disabled={editing}
-                  onClick={() => update("purpose", purpose.value)}
-                >
-                  <span className="purpose-check">
-                    {form.purpose === purpose.value && <CheckIcon width={14} height={14} />}
-                  </span>
-                  <strong>{purpose.label}</strong>
-                  <span>{purpose.hint}</span>
-                </button>
-              ))}
+              {purposes
+                .filter((purpose) => publicPurposeEnabled(purpose.value))
+                .map((purpose) => (
+                  <button
+                    type="button"
+                    key={purpose.value}
+                    className="purpose-card"
+                    data-selected={form.purpose === purpose.value}
+                    disabled={editing}
+                    onClick={() => update("purpose", purpose.value)}
+                  >
+                    <span className="purpose-check">
+                      {form.purpose === purpose.value && <CheckIcon width={14} height={14} />}
+                    </span>
+                    <strong>{purpose.label}</strong>
+                    <span>{purpose.hint}</span>
+                  </button>
+                ))}
             </div>
           </>
         )}
@@ -838,8 +852,8 @@ export function ListingWizard({
               </label>
             </div>
             <div className="notice">
-              Чистые объявления публикуются сразу. Если автоматическая проверка найдёт спорные
-              детали, объявление попадёт к модератору.
+              Объявление будет отправлено на проверку перед публикацией. Модерация не гарантирует
+              безопасность сделки.
             </div>
           </>
         )}
@@ -864,9 +878,9 @@ export function ListingWizard({
               type="button"
               className="btn btn-primary"
               onClick={() => void publish()}
-              disabled={busy}
+              disabled={busy || !publicPurposeEnabled(form.purpose)}
             >
-              {busy ? "Публикуем…" : editing ? "Опубликовать изменения" : "Опубликовать объявление"}
+              {busy ? "Отправляем…" : "Отправить на проверку"}
             </button>
           )}
         </div>

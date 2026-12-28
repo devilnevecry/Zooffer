@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { SearchResults } from "@/components/search-results";
+import { publicPurposeEnabled } from "@/lib/release-policy";
 import { getDictionaries } from "@/lib/data";
 import type { Purpose } from "@/lib/types";
 
@@ -32,7 +33,8 @@ export async function generateMetadata({
   params: Promise<{ purpose: string }>;
 }): Promise<Metadata> {
   const { purpose } = await params;
-  if (!catalogPurposes[purpose]) return {};
+  if (!catalogPurposes[purpose] || !publicPurposeEnabled(purpose))
+    return { robots: { index: false, follow: false } };
   return {
     title: titles[purpose],
     description: descriptions[purpose],
@@ -49,7 +51,7 @@ export default async function CatalogPage({
 }) {
   const { purpose } = await params;
   const purposes = catalogPurposes[purpose];
-  if (!purposes) notFound();
+  if (!purposes || !publicPurposeEnabled(purpose)) notFound();
   const search = await searchParams;
   const dictionaries = await getDictionaries();
   return (

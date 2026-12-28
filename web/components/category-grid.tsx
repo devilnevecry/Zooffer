@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { publicPurposeEnabled } from "@/lib/release-policy";
 import { PURPOSE_LABELS } from "@/lib/format";
 import type { CategoryCount, Purpose } from "@/lib/types";
 
@@ -51,9 +52,9 @@ export function categoryCards(categories: CategoryCount[]) {
 }
 
 export function CategoryGrid({ categories }: { categories: CategoryCount[] }) {
-  const cards = categoryCards(categories);
+  const cards = categoryCards(categories).filter((card) => publicPurposeEnabled(card.key));
   return (
-    <div className="category-grid">
+    <div className={cards.length === 1 ? "category-grid pilot-category-grid" : "category-grid"}>
       {cards.map((card) => {
         const Icon = icons[card.key as keyof typeof icons] ?? PawIcon;
         return (

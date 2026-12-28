@@ -18,7 +18,7 @@ export const metadata: Metadata = {
     template: "%s · Zooffer",
   },
   description:
-    "Zooffer — бережный подбор животных: продажа, вязка, племенное разведение и пристройство. Живые объявления, взаимные совпадения и безопасная переписка.",
+    "Zooffer — пристройство животных, поиск по объявлениям, сообщество владельцев и переписка внутри платформы.",
   applicationName: "Zooffer",
   openGraph: {
     type: "website",
@@ -47,7 +47,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ru">
+    <html lang="ru" suppressHydrationWarning>
       <body>
         <script
           dangerouslySetInnerHTML={{

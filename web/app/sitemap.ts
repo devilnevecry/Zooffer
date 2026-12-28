@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 
+import { publicPurposeEnabled } from "@/lib/release-policy";
 import { getHome, searchListings } from "@/lib/data";
 
 const purposes = ["sale", "mating", "breeding_pedigree", "adoption", "rehoming"];
@@ -17,6 +18,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${base}/`, lastModified: now, changeFrequency: "daily", priority: 1 },
     { url: `${base}/discovery`, lastModified: now, changeFrequency: "daily", priority: 0.9 },
     { url: `${base}/search`, lastModified: now, changeFrequency: "daily", priority: 0.9 },
+    { url: `${base}/community`, changeFrequency: "weekly", priority: 0.7 },
     { url: `${base}/partners`, lastModified: now, changeFrequency: "weekly", priority: 0.5 },
     { url: `${base}/support`, lastModified: now, changeFrequency: "monthly", priority: 0.4 },
     ...legal.map((slug) => ({
@@ -25,7 +27,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "yearly" as const,
       priority: 0.2,
     })),
-    ...purposes.map((purpose) => ({
+    ...purposes.filter(publicPurposeEnabled).map((purpose) => ({
       url: `${base}/catalog/${purpose}`,
       lastModified: now,
       changeFrequency: "daily" as const,

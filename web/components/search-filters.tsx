@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { FilterIcon, SearchIcon } from "./icons";
+import { COMMERCIAL_LISTINGS_ENABLED, publicPurposeEnabled } from "@/lib/release-policy";
 import type { Dictionaries, Purpose } from "@/lib/types";
 
 const purposes: { value: Purpose; label: string }[] = [
@@ -153,16 +154,18 @@ export function SearchFilters({
 
         <fieldset className="filter-group">
           <legend>Цель</legend>
-          {purposes.map((purpose) => (
-            <label key={purpose.value} className="check check-compact">
-              <input
-                type="checkbox"
-                checked={values.purposes.includes(purpose.value)}
-                onChange={() => togglePurpose(purpose.value)}
-              />
-              {purpose.label}
-            </label>
-          ))}
+          {purposes
+            .filter((purpose) => publicPurposeEnabled(purpose.value))
+            .map((purpose) => (
+              <label key={purpose.value} className="check check-compact">
+                <input
+                  type="checkbox"
+                  checked={values.purposes.includes(purpose.value)}
+                  onChange={() => togglePurpose(purpose.value)}
+                />
+                {purpose.label}
+              </label>
+            ))}
         </fieldset>
 
         <div className="filter-row">
@@ -254,30 +257,32 @@ export function SearchFilters({
           </select>
         </div>
 
-        <div className="filter-row">
-          <div className="field">
-            <label htmlFor="price-min">Цена от, ₽</label>
-            <input
-              id="price-min"
-              className="input"
-              inputMode="numeric"
-              value={values.priceMin}
-              onChange={(event) => set("priceMin", event.target.value)}
-              placeholder="0"
-            />
+        {COMMERCIAL_LISTINGS_ENABLED && (
+          <div className="filter-row">
+            <div className="field">
+              <label htmlFor="price-min">Цена от, ₽</label>
+              <input
+                id="price-min"
+                className="input"
+                inputMode="numeric"
+                value={values.priceMin}
+                onChange={(event) => set("priceMin", event.target.value)}
+                placeholder="0"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="price-max">до, ₽</label>
+              <input
+                id="price-max"
+                className="input"
+                inputMode="numeric"
+                value={values.priceMax}
+                onChange={(event) => set("priceMax", event.target.value)}
+                placeholder="100 000"
+              />
+            </div>
           </div>
-          <div className="field">
-            <label htmlFor="price-max">до, ₽</label>
-            <input
-              id="price-max"
-              className="input"
-              inputMode="numeric"
-              value={values.priceMax}
-              onChange={(event) => set("priceMax", event.target.value)}
-              placeholder="100 000"
-            />
-          </div>
-        </div>
+        )}
 
         <div className="filter-row">
           <div className="field">
@@ -326,8 +331,12 @@ export function SearchFilters({
             onChange={(event) => set("sort", event.target.value)}
           >
             <option value="newest">Сначала новые</option>
-            <option value="price_asc">Цена: по возрастанию</option>
-            <option value="price_desc">Цена: по убыванию</option>
+            {COMMERCIAL_LISTINGS_ENABLED && (
+              <>
+                <option value="price_asc">Цена: по возрастанию</option>
+                <option value="price_desc">Цена: по убыванию</option>
+              </>
+            )}
           </select>
         </div>
 

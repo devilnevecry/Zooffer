@@ -6,12 +6,13 @@ import { FeaturedStack } from "@/components/featured-stack";
 import { ArrowIcon, CheckIcon, PawIcon, ShieldIcon, SparkIcon } from "@/components/icons";
 import { ListingCard } from "@/components/listing-card";
 import { Reveal } from "@/components/reveal";
+import { COMMERCIAL_LISTINGS_ENABLED, publicPurposeEnabled } from "@/lib/release-policy";
 import { getHome } from "@/lib/data";
 
 export const metadata: Metadata = {
   title: "Zooffer — животные находят своих людей",
   description:
-    "Подбор животных для дома, вязки и племенного разведения. Живые объявления, взаимные совпадения и безопасная переписка внутри Zooffer.",
+    "Пристройство питомцев, поиск по объявлениям и переписка внутри Zooffer. Забота о животных и сообщество владельцев.",
   alternates: { canonical: "/" },
 };
 
@@ -36,8 +37,10 @@ const steps = [
 
 export default async function HomePage() {
   const home = await getHome();
-  const featured = home?.featured?.length ? home.featured : (home?.recent ?? []);
-  const categories = home?.categories ?? [];
+  const featured = (home?.featured?.length ? home.featured : (home?.recent ?? [])).filter((item) =>
+    publicPurposeEnabled(item.purpose),
+  );
+  const categories = (home?.categories ?? []).filter((item) => publicPurposeEnabled(item.purpose));
   const total = categories.reduce((sum, item) => sum + item.count, 0);
   const cards = featured.slice(0, 8);
   const structuredData = {
@@ -76,8 +79,10 @@ export default async function HomePage() {
               </span>
             </h1>
             <p className="lead">
-              Продажа, вязка, племенное разведение и пристройство — в одном спокойном пространстве.
-              Без бесконечных звонков и случайных сообщений: только взаимный интерес.
+              {COMMERCIAL_LISTINGS_ENABLED
+                ? "Осознанный подбор животных и знакомство с владельцами."
+                : "Помогите питомцу найти новый дом или найдите своего будущего друга."}{" "}
+              Переписка начинается внутри платформы.
             </p>
             <div className="btn-row">
               <Link href="/discovery" className="btn btn-primary">
@@ -89,8 +94,8 @@ export default async function HomePage() {
             </div>
             <div className="hero-stats">
               <span>
-                <strong>{total > 0 ? total.toLocaleString("ru-RU") : "24/7"}</strong>
-                {total > 0 ? "объявлений в подборе" : "подбор без выходных"}
+                <strong>{total > 0 ? total.toLocaleString("ru-RU") : "Пристройство"}</strong>
+                {total > 0 ? "объявлений в подборе" : "поиск нового дома"}
               </span>
               <span>
                 <strong>Только взаимно</strong>
@@ -114,6 +119,18 @@ export default async function HomePage() {
         </div>
       </section>
 
+      <section className="container community-home-entry">
+        <Link href="/community" className="community-destination">
+          <span className="community-destination-icon" aria-hidden="true">
+            <PawIcon width={25} height={25} />
+          </span>
+          <div>
+            <h2>Жизнь с питомцем</h2>
+            <p>Потерянные животные, полезные места, услуги, истории и события</p>
+          </div>
+          <ArrowIcon width={19} height={19} aria-hidden="true" />
+        </Link>
+      </section>
       <Reveal>
         <section className="section container" id="categories">
           <div className="section-head">

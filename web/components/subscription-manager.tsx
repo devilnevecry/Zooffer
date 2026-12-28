@@ -28,6 +28,7 @@ export function SubscriptionManager({
   unavailableNote,
   telegramUrl,
   onStarsInvoice,
+  miniApp = false,
 }: {
   initial: SubscriptionState;
   plans: Plan[];
@@ -38,6 +39,8 @@ export function SubscriptionManager({
   telegramUrl?: string;
   /** Mini App hook that opens a Telegram Stars invoice. */
   onStarsInvoice?: (planCode: string, months: number) => Promise<void>;
+  /** Mini App must fail closed; never fall back to a web checkout. */
+  miniApp?: boolean;
 }) {
   const showToast = useToast();
   const router = useRouter();
@@ -45,12 +48,27 @@ export function SubscriptionManager({
   const [busy, setBusy] = useState(false);
   const [paying, setPaying] = useState<string | null>(null);
   const [months, setMonths] = useState(1);
-  const [selected, setSelected] = useState<string | null>(
+  const [chosenPlan, setSelected] = useState<string | null>(
     () => plans.find((plan) => plan.price_kopecks > 0)?.code ?? null,
   );
   const [previews, setPreviews] = useState<Record<string, PurchasePreview>>({});
 
   const paidPlans = plans.filter((plan) => plan.price_kopecks > 0);
+  const selected = paidPlans.some((plan) => plan.code === chosenPlan)
+    ? chosenPlan
+    : (paidPlans[0]?.code ?? null);
+
+  const starsProvider = state.payment_provider === "telegram_stars";
+  const paymentEnabled =
+    state.payments_available && (!miniApp || (starsProvider && Boolean(onStarsInvoice)));
+  const purchaseMode = miniApp
+    ? "stars"
+    : starsProvider
+      ? onStarsInvoice
+        ? "stars"
+        : "telegram"
+      : "provider";
+  const botUrl = telegramUrl ?? process.env.NEXT_PUBLIC_TELEGRAM_BOT_URL ?? "https://t.me/";
 
   useEffect(() => {
     let cancelled = false;
@@ -76,16 +94,12 @@ export function SubscriptionManager({
         );
       }
     }
-    if (paidPlans.length) void load();
+    if (paymentEnabled && paidPlans.length) void load();
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [months, plans]);
-
-  const starsProvider = state.payment_provider === "telegram_stars";
-  const purchaseMode = starsProvider ? (onStarsInvoice ? "stars" : "telegram") : "provider";
-  const botUrl = telegramUrl ?? process.env.NEXT_PUBLIC_TELEGRAM_BOT_URL ?? "https://t.me/";
+  }, [months, plans, paymentEnabled]);
 
   const cancel = async () => {
     if (
@@ -111,6 +125,7 @@ export function SubscriptionManager({
   };
 
   const startCheckout = async (planCode: string, termMonths: number) => {
+    if (!paymentEnabled || (miniApp && (!starsProvider || !onStarsInvoice))) return;
     if (purchaseMode === "telegram") {
       // Digital goods cannot be sold by an external card link inside Telegram,
       // and the website cannot charge Stars: hand the user over to the bot.
@@ -119,8 +134,8 @@ export function SubscriptionManager({
     }
     setPaying(planCode);
     try {
-      if (purchaseMode === "stars" && onStarsInvoice) {
-        await onStarsInvoice(planCode, termMonths);
+      if (purchaseMode === "stars") {
+        if (onStarsInvoice) await onStarsInvoice(planCode, termMonths);
         return;
       }
       const order = await api<BillingOrder>("/api/v1/billing/orders", {
@@ -171,7 +186,7 @@ export function SubscriptionManager({
         )}
       </section>
 
-      {!state.payments_available && (
+      {!paymentEnabled && (
         <div className="notice warn">
           <ShieldIcon width={18} height={18} />
           <span>
@@ -191,7 +206,7 @@ export function SubscriptionManager({
         </div>
       )}
 
-      {state.payments_available && state.payments_demo && (
+      {paymentEnabled && state.payments_demo && (
         <div className="notice warn">
           <ShieldIcon width={18} height={18} />
           <span>
@@ -201,72 +216,75 @@ export function SubscriptionManager({
         </div>
       )}
 
-      <section className="section purchase-setup">
-        <div className="section-head">
-          <div>
-            <span className="eyebrow">Шаг 1</span>
-            <h2>Срок подписки</h2>
-            <p>Выберите срок — покажем точную цену и сколько дней получите.</p>
-          </div>
-        </div>
-        <div className="tg-plan-months" role="group" aria-label="Срок подписки">
-          {[1, 3, 6, 12].map((value) => (
-            <button
-              key={value}
-              type="button"
-              className={`chip ${months === value ? "chip-brand" : ""}`}
-              onClick={() => setMonths(value)}
-            >
-              {value} мес.
-            </button>
-          ))}
-        </div>
-        {selected && previews[selected] && (
-          <div className="tg-preview-card">
-            <div className="tg-preview-head">
-              <span className="eyebrow">Шаг 2 · ваш выбор</span>
-              <h3>{previews[selected].plan_name}</h3>
+      {paymentEnabled && (
+        <section className="section purchase-setup">
+          <div className="section-head">
+            <div>
+              <span className="eyebrow">Шаг 1</span>
+              <h2>Срок подписки</h2>
+              <p>Выберите срок — покажем точную цену и сколько дней получите.</p>
             </div>
-            <ul className="plan-list">
-              {previews[selected].entitlements.map((code) => (
-                <li key={code}>
-                  <CheckIcon width={15} height={15} />{" "}
-                  {entitlementLabels[code] ?? code.replace(/_/g, " ")}
-                </li>
-              ))}
-            </ul>
-            <div className="tg-preview-total">
-              <span>
-                {previews[selected].plan_days} дней
-                {previews[selected].unused_days > 0 &&
-                  ` + ${previews[selected].unused_days} оставшихся`}
-              </span>
-              <strong>
-                {previews[selected].charge_stars}★
-                {previews[selected].credit_stars > 0 && (
-                  <small> вместо {previews[selected].base_stars}★</small>
-                )}
-              </strong>
-            </div>
-            {previews[selected].renewal && (
-              <p className="muted small">Продление: дни добавляются к текущему сроку.</p>
-            )}
-            {!previews[selected].can_buy && (
-              <p className="notice warn">{previews[selected].reason}</p>
-            )}
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={!previews[selected].can_buy || !state.payments_available || paying !== null}
-              onClick={() => void startCheckout(selected, months)}
-            >
-              {paying === selected
-                ? "Создаём счёт…"
-                : `Оплатить ${previews[selected].charge_stars}★ · ${previews[selected].total_days} дней`}
-            </button>
           </div>
-        )}
-      </section>
+          <div className="tg-plan-months" role="group" aria-label="Срок подписки">
+            {[1, 3, 6, 12].map((value) => (
+              <button
+                key={value}
+                type="button"
+                className={`chip ${months === value ? "chip-brand" : ""}`}
+                aria-pressed={months === value}
+                onClick={() => setMonths(value)}
+              >
+                {value} мес.
+              </button>
+            ))}
+          </div>
+          {paymentEnabled && selected && previews[selected] && (
+            <div className="tg-preview-card">
+              <div className="tg-preview-head">
+                <span className="eyebrow">Шаг 2 · ваш выбор</span>
+                <h3>{previews[selected].plan_name}</h3>
+              </div>
+              <ul className="plan-list">
+                {previews[selected].entitlements.map((code) => (
+                  <li key={code}>
+                    <CheckIcon width={15} height={15} />{" "}
+                    {entitlementLabels[code] ?? code.replace(/_/g, " ")}
+                  </li>
+                ))}
+              </ul>
+              <div className="tg-preview-total">
+                <span>
+                  {previews[selected].plan_days} дней
+                  {previews[selected].unused_days > 0 &&
+                    ` + ${previews[selected].unused_days} оставшихся`}
+                </span>
+                <strong>
+                  {previews[selected].charge_stars}★
+                  {previews[selected].credit_stars > 0 && (
+                    <small> вместо {previews[selected].base_stars}★</small>
+                  )}
+                </strong>
+              </div>
+              {previews[selected].renewal && (
+                <p className="muted small">Продление: дни добавляются к текущему сроку.</p>
+              )}
+              {!previews[selected].can_buy && (
+                <p className="notice warn">{previews[selected].reason}</p>
+              )}
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={!previews[selected].can_buy || !paymentEnabled || paying !== null}
+                onClick={() => void startCheckout(selected, months)}
+              >
+                {paying === selected
+                  ? "Создаём счёт…"
+                  : `Оплатить ${previews[selected].charge_stars}★ · ${previews[selected].total_days} дней`}
+              </button>
+            </div>
+          )}
+        </section>
+      )}
 
       <section className="section">
         <div className="section-head">
@@ -274,7 +292,7 @@ export function SubscriptionManager({
             <span className="eyebrow">Тарифы</span>
             <h2>Больше возможностей</h2>
             <p>
-              {starsProvider
+              {starsProvider || miniApp
                 ? "Оплата в Telegram Stars. При апгрейде неиспользованные дни старого тарифа засчитываются в счёт нового — одна подписка, без дублей. Условия и правила отмены — в оферте."
                 : "Все цены указаны в рублях. При апгрейде неиспользованные дни старого тарифа засчитываются в счёт нового. Условия и правила отмены — в оферте."}
             </p>
@@ -283,7 +301,7 @@ export function SubscriptionManager({
         <div className="plan-grid">
           <article className="plan-card">
             <h3>Бесплатно</h3>
-            <p className="plan-price">0 ₽</p>
+            <p className="plan-price">{miniApp || starsProvider ? "0 ★" : "0 ₽"}</p>
             <p className="muted">Базовый доступ навсегда</p>
             <ul className="plan-list">
               <li>
@@ -319,8 +337,10 @@ export function SubscriptionManager({
                   <p className="plan-price">
                     {preview
                       ? `${preview.charge_stars} ★`
-                      : starsProvider && plan.stars_amount
-                        ? `${plan.stars_amount} ★`
+                      : miniApp || starsProvider
+                        ? plan.stars_amount && starsProvider
+                          ? `${plan.stars_amount} ★`
+                          : "Недоступно"
                         : formatPrice(plan.price_kopecks)}
                   </p>
                   <p className="muted">
@@ -340,13 +360,15 @@ export function SubscriptionManager({
                     type="button"
                     className="btn btn-primary btn-sm"
                     onClick={() => setSelected(plan.code)}
-                    disabled={!state.payments_available || !canBuy || paying !== null}
+                    disabled={!paymentEnabled || !canBuy || paying !== null}
                   >
-                    {!canBuy
-                      ? (preview?.reason ?? "Недоступно")
-                      : selected === plan.code
-                        ? "Выбрано ↓"
-                        : "Выбрать тариф"}
+                    {!paymentEnabled
+                      ? "Оплата недоступна"
+                      : !canBuy
+                        ? (preview?.reason ?? "Недоступно")
+                        : selected === plan.code
+                          ? "Выбрано ↓"
+                          : "Выбрать тариф"}
                   </button>
                 </article>
               );
@@ -367,7 +389,7 @@ export function SubscriptionManager({
             Отменить подписку можно в этом разделе — доступ сохранится до конца оплаченного периода.
           </p>
           <p>
-            {starsProvider
+            {starsProvider || miniApp
               ? "Оплата проходит внутри Telegram через Stars. Zooffer не получает данные карты и не хранит платёжные реквизиты. Возврат Stars оформляется через поддержку."
               : "Платёжные данные вводятся только на стороне платёжного провайдера. Zooffer не хранит номера карт. Чеки и возвраты регулируются офертой и законодательством РФ."}
           </p>

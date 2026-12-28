@@ -1,32 +1,22 @@
 import type { Metadata } from "next";
-
-import { serverFetch } from "@/lib/api";
+import { CommunityDirectory } from "@/components/community-directory";
 
 export const metadata: Metadata = {
   title: "Услуги для питомцев",
-  description: "Каталог услуг для животных на Zooffer.",
+  description: "Каталог специалистов по уходу, здоровью и воспитанию животных.",
+  alternates: { canonical: "/services" },
 };
 
-export default async function ServicesPage() {
-  const data = await serverFetch<Record<string, unknown>>("/api/v1/services/profiles");
-  const items = Array.isArray(data?.items) ? (data.items as Record<string, unknown>[]) : [];
+export default function DirectoryPage() {
   return (
-    <div className="page page-tight">
-      <div className="container">
-        <h1>Услуги для питомцев</h1>
-        {items.length === 0 ? (
-          <p>Пока нет одобренных профилей.</p>
-        ) : (
-          <ul>
-            {items.map((item) => (
-              <li key={String(item.public_id)}>
-                <strong>{String(item.title ?? "")}</strong> — {String(item.category ?? "")}
-                {item.description ? <p>{String(item.description)}</p> : null}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
+    <CommunityDirectory
+      title="Услуги для питомцев"
+      lead="Каталог специалистов по уходу, здоровью и воспитанию животных."
+      path="/services"
+      sections={[
+        { kind: "services", heading: "Специалисты", empty: "Пока нет опубликованных профилей" },
+      ]}
+      note="Перед обращением уточните квалификацию специалиста, условия и итоговую стоимость."
+    />
   );
 }

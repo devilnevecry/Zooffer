@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { useAuth } from "./auth-provider";
-import { BellIcon, ChatIcon, HeartIcon, PlusIcon, SearchIcon, UserIcon } from "./icons";
+import { BellIcon, ChatIcon, HeartIcon, PawIcon, PlusIcon, SearchIcon, UserIcon } from "./icons";
 import { Wordmark } from "./wordmark";
 import { ThemeToggle } from "./theme-toggle";
 import { api } from "@/lib/client";
@@ -15,11 +15,8 @@ import type { UnreadCount } from "@/lib/types";
 const mainLinks = [
   { href: "/discovery", label: "Подбор" },
   { href: "/search", label: "Поиск" },
-  { href: "/lost", label: "Потеряшки" },
-  { href: "/places", label: "Места" },
-  { href: "/services", label: "Услуги" },
+  { href: "/community", label: "Сообщество" },
   { href: "/market", label: "Маркет" },
-  { href: "/video", label: "Видео" },
   { href: "/partners", label: "Партнёрам" },
   { href: "/support", label: "Помощь" },
 ];
@@ -68,7 +65,20 @@ export function SiteHeader() {
             const active =
               link.href === "/search"
                 ? pathname.startsWith("/search") || pathname.startsWith("/catalog")
-                : pathname.startsWith(link.href);
+                : link.href === "/community"
+                  ? [
+                      "/community",
+                      "/lost",
+                      "/places",
+                      "/services",
+                      "/organizations",
+                      "/events",
+                      "/stories",
+                      "/qa",
+                      "/channels",
+                      "/video",
+                    ].some((path) => pathname === path || pathname.startsWith(`${path}/`))
+                  : pathname.startsWith(link.href);
             return (
               <Link key={link.href} href={link.href} aria-current={active ? "page" : undefined}>
                 {link.label}
@@ -77,6 +87,9 @@ export function SiteHeader() {
           })}
         </nav>
         <div className="header-actions">
+          <Link href="/community" className="icon-button community-mobile" aria-label="Сообщество">
+            <PawIcon />
+          </Link>
           <ThemeToggle />
           {user ? (
             <>
@@ -87,7 +100,11 @@ export function SiteHeader() {
               >
                 <HeartIcon />
               </Link>
-              <Link href="/account/chats" className="icon-button" aria-label="Сообщения">
+              <Link
+                href="/account/chats"
+                className="icon-button header-chat"
+                aria-label="Сообщения"
+              >
                 <ChatIcon />
               </Link>
               <Link

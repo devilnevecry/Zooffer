@@ -1,32 +1,19 @@
 import type { Metadata } from "next";
-
-import { serverFetch } from "@/lib/api";
+import { CommunityDirectory } from "@/components/community-directory";
 
 export const metadata: Metadata = {
   title: "Каналы",
-  description: "Каналы приютов и сообществ на Zooffer.",
+  description: "Новости и публикации сообществ, приютов и других участников.",
+  alternates: { canonical: "/channels" },
 };
 
-export default async function ChannelsPage() {
-  const data = await serverFetch<Record<string, unknown>>("/api/v1/channels");
-  const items = Array.isArray(data?.items) ? (data.items as Record<string, unknown>[]) : [];
+export default function DirectoryPage() {
   return (
-    <div className="page page-tight">
-      <div className="container">
-        <h1>Каналы</h1>
-        {items.length === 0 ? (
-          <p>Пока нет каналов.</p>
-        ) : (
-          <ul>
-            {items.map((item) => (
-              <li key={String(item.public_id)}>
-                <strong>{String(item.title ?? "")}</strong>
-                {item.description ? <p>{String(item.description)}</p> : null}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
+    <CommunityDirectory
+      title="Каналы"
+      lead="Новости и публикации сообществ, приютов и других участников."
+      path="/channels"
+      sections={[{ kind: "channels", heading: "Каналы", empty: "Пока нет каналов" }]}
+    />
   );
 }

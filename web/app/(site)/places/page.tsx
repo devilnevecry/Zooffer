@@ -1,32 +1,22 @@
 import type { Metadata } from "next";
-
-import { serverFetch } from "@/lib/api";
+import { CommunityDirectory } from "@/components/community-directory";
 
 export const metadata: Metadata = {
   title: "Места для питомцев",
-  description: "Карта pet-friendly мест на Zooffer.",
+  description: "Площадки, клиники, кафе и полезные места для прогулок.",
+  alternates: { canonical: "/places" },
 };
 
-export default async function PlacesPage() {
-  const data = await serverFetch<Record<string, unknown>>("/api/v1/places");
-  const items = Array.isArray(data?.items) ? (data.items as Record<string, unknown>[]) : [];
+export default function DirectoryPage() {
   return (
-    <div className="page page-tight">
-      <div className="container">
-        <h1>Места для питомцев</h1>
-        {items.length === 0 ? (
-          <p>Пока нет одобренных мест.</p>
-        ) : (
-          <ul>
-            {items.map((item) => (
-              <li key={String(item.public_id)}>
-                <strong>{String(item.name ?? "")}</strong> — {String(item.category ?? "")}
-                {item.description ? <p>{String(item.description)}</p> : null}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
+    <CommunityDirectory
+      title="Места для питомцев"
+      lead="Площадки, клиники, кафе и полезные места для прогулок."
+      path="/places"
+      sections={[
+        { kind: "places", heading: "Каталог мест", empty: "Пока нет опубликованных мест" },
+      ]}
+      note="Перед посещением проверьте актуальные правила и условия доступа. Не делитесь точным местоположением дома."
+    />
   );
 }
