@@ -96,6 +96,31 @@ export function StarsReviewBoard({ initial }: { initial: StarsReviewList | null 
     setChecked(false);
     setError("");
   };
+  const reconcile = async (item: StarsReview) => {
+    if (!canWrite || busy || loading || item.refund_state !== "pending") return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const result = await api<StarsReview>(
+        `/api/v1/admin/stars-reviews/${encodeURIComponent(item.event_id)}/reconcile`,
+        { method: "POST" },
+      );
+      setMessage(
+        `Результат сверки: ${stateLabels[result.refund_state] ?? result.refund_state}. Новый возврат не запрашивался.`,
+      );
+      await reload(filter, true);
+    } catch (err) {
+      setError(
+        err instanceof ClientApiError && err.status === 422
+          ? "Подтверждение в истории Telegram не найдено. Возврат остаётся на проверке; новый запрос не отправлялся."
+          : "Не удалось сверить историю Telegram. Новый возврат не запрашивался.",
+      );
+      await reload(filter, true);
+    } finally {
+      setBusy(false);
+    }
+  };
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!active || !canWrite || busy || !checked || reason.trim().length < 3) return;
@@ -245,6 +270,16 @@ export function StarsReviewBoard({ initial }: { initial: StarsReviewList | null 
                         Запросить возврат Stars
                       </button>
                     )}
+                  {item.refund_state === "pending" && item.currency === "XTR" && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      disabled={busy || loading}
+                      onClick={() => void reconcile(item)}
+                    >
+                      Проверить статус в Telegram
+                    </button>
+                  )}
                   {item.can_resolve && (
                     <button
                       type="button"

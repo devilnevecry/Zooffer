@@ -170,6 +170,12 @@ class Fixture(BaseHTTPRequestHandler):
             NORMAL_DETAIL["refund_status"]="pending"
             NORMAL_DETAIL["can_refund"]=False
             self.send_json({"error":{"message":"Подтверждение не получено"}},502)
+        elif path == "/api/v1/admin/stars-reviews/receipt-1/reconcile":
+            self.send_json({"error":{"message":"Доказательство не найдено"}},422)
+        elif path == "/api/v1/admin/payments/fixture-paid-order/reconcile-refund":
+            NORMAL_DETAIL["refund_status"]="succeeded"
+            NORMAL_DETAIL["order"]["status"]="refunded"
+            self.send_json(NORMAL_DETAIL)
         elif path == "/api/v1/admin/stars-reviews/receipt-1/refund":
             if ME["user"]["role"]!="superadmin" or not ME["user"].get("mfa_verified") or not STARS_REVIEWS[0]["can_refund"]:
                 self.send_json({},403)
@@ -434,6 +440,11 @@ def main():
         expect(desktop.get_by_text("Возврат ожидает подтверждения",exact=True)).to_be_visible()
         expect(desktop.get_by_role("button",name="Запросить возврат Stars")).to_have_count(0)
         expect(desktop.get_by_text("Возврат не подтверждён.",exact=False)).to_be_visible()
+        desktop.get_by_role("button",name="Проверить статус в Telegram").click()
+        expect(desktop.get_by_text("Подтверждение в истории Telegram не найдено.",exact=False)).to_be_visible()
+        expect(desktop.get_by_text("Возврат ожидает подтверждения",exact=True)).to_be_visible()
+        expect(desktop.get_by_role("button",name="Запросить возврат Stars")).to_have_count(0)
+
         desktop.get_by_role("button",name="Закрыть сверку",exact=True).click()
         close=desktop.get_by_role("dialog",name="Закрыть сверку")
         expect(close.get_by_text("Деньги не переводятся",exact=False)).to_be_visible()
@@ -459,7 +470,12 @@ def main():
         confirm.click()
         expect(desktop.get_by_text("Возврат ожидает подтверждения провайдера.",exact=False)).to_be_visible()
         expect(desktop.get_by_role("button",name="Запросить возврат",exact=True)).to_have_count(0)
+        desktop.get_by_role("button",name="Проверить статус в Telegram").click()
+        expect(desktop.get_by_text("Сверка подтвердила исходящий возврат в Telegram.",exact=False)).to_be_visible()
+        expect(desktop.get_by_text("Возврат подтверждён.",exact=True)).to_be_visible()
+        expect(desktop.get_by_role("button",name="Запросить возврат",exact=True)).to_have_count(0)
         assert len([path for path,_,_ in WRITES if path=="/api/v1/admin/payments/fixture-paid-order/refund"])==1
+        assert len([path for path,_,_ in WRITES if path=="/api/v1/admin/payments/fixture-paid-order/reconcile-refund"])==1
         desktop.goto(BASE + "/login?next=%2F%5Cevil.example")
         expect(desktop).to_have_url(BASE + "/account")
         browser.close()

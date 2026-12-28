@@ -47,6 +47,34 @@ export function PaymentDetail({ initial }: { initial: AdminPaymentDetail }) {
       return null;
     }
   };
+  const reconcile = async () => {
+    if (!canWrite || busy || detail.refund_status !== "pending" || order.currency !== "XTR") return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const updated = await api<AdminPaymentDetail>(
+        `/api/v1/admin/payments/${order.public_id}/reconcile-refund`,
+        { method: "POST" },
+      );
+      setDetail(updated);
+      setMessage(
+        updated.refund_status === "succeeded"
+          ? "Сверка подтвердила исходящий возврат в Telegram. Новый запрос возврата не отправлялся."
+          : "Сверка завершена; проверяйте статус. Новый возврат не запрашивался.",
+      );
+      await reload();
+    } catch (err) {
+      setError(
+        err instanceof ClientApiError && err.status === 422
+          ? "Подтверждение в истории Telegram не найдено. Возврат остаётся на проверке; новый запрос не отправлялся."
+          : "Не удалось сверить историю Telegram. Новый возврат не запрашивался.",
+      );
+      await reload();
+    } finally {
+      setBusy(false);
+    }
+  };
   const refund = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!canRefund || busy || !checked || reason.trim().length < 3) return;
@@ -171,6 +199,16 @@ export function PaymentDetail({ initial }: { initial: AdminPaymentDetail }) {
           >
             Обновить статус
           </button>
+          {canWrite && detail.refund_status === "pending" && order.currency === "XTR" && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              disabled={busy}
+              onClick={() => void reconcile()}
+            >
+              Проверить статус в Telegram
+            </button>
+          )}
           {canRefund && (
             <button
               type="button"
