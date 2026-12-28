@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { serverFetch } from "@/lib/api";
-import { formatDateTime, formatPrice } from "@/lib/format";
+import { formatDateTime, formatPaymentAmount } from "@/lib/format";
 import type { AdminPaymentList } from "@/lib/types";
 
 const statusLabels: Record<string, string> = {
@@ -63,7 +63,7 @@ export default async function AdminPaymentsPage() {
                 <td>{item.plan_code}</td>
                 <td>{item.provider}</td>
                 <td>{statusLabels[item.status] ?? item.status}</td>
-                <td>{formatPrice(item.amount_kopecks)}</td>
+                <td>{formatPaymentAmount(item.amount_kopecks, item.currency)}</td>
                 <td>{item.paid_at ? formatDateTime(item.paid_at) : "—"}</td>
                 <td>
                   <Link href={`/admin/payments/${item.public_id}`} className="btn btn-ghost btn-sm">

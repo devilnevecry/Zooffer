@@ -49,6 +49,15 @@ export function formatPrice(kopecks: number | null, negotiable = false): string 
   return `${new Intl.NumberFormat("ru-RU").format(rubles).replace(/\s/g, nbsp)}${nbsp}₽`;
 }
 
+/** Stored order amount uses whole Stars for XTR and kopecks for RUB. */
+export function formatPaymentAmount(amount: number, currency: string): string {
+  if (currency === "RUB")
+    return new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB" }).format(
+      amount / 100,
+    );
+  return `${new Intl.NumberFormat("ru-RU").format(amount)} ${currency}`;
+}
+
 /**
  * Price label that respects the listing purpose. Adoption and rehoming
  * listings are not goods: an empty price there means "free to a good home",

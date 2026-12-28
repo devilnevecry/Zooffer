@@ -34,6 +34,8 @@ MSGS = [{"id":f"msg-{index:02d}","body":f"Тестовое сообщение {i
 OWNED = []
 FAVS = []
 MINI_PAGE = False
+NORMAL_ORDER = {"public_id":"fixture-paid-order","plan_code":"plus","provider":"telegram_stars","status":"paid","amount_kopecks":149,"currency":"XTR","confirmation_url":None,"demo":True,"created_at":NOW,"expires_at":None,"paid_at":NOW}
+NORMAL_DETAIL = {"order":NORMAL_ORDER,"payment_id":"synthetic-normal-charge","events":[],"refund_status":None,"can_refund":True}
 STARS_REVIEWS = [
     {"event_id":"receipt-1","order_id":None,"charge_id":"synthetic-charge-1","currency":"XTR","total_amount":50,"reason":"Тестовая несопоставленная запись","refund_state":"not_requested","can_refund":True,"can_resolve":False,"created_at":NOW},
     {"event_id":"receipt-2","order_id":"fixture-order","charge_id":"synthetic-charge-2","currency":"XTR","total_amount":100,"reason":"Тестовое дублирование","refund_state":"not_requested","can_refund":False,"can_resolve":True,"created_at":NOW},
@@ -93,6 +95,10 @@ class Fixture(BaseHTTPRequestHandler):
             self.send_json({"conversation":CONV,"messages":MSGS[-10:],"next_cursor":"older","has_more":True})
         elif path == "/api/v1/conversations/fixture-chat/messages":
             self.send_json({"items":MSGS[:-10],"next_cursor":None,"has_more":False})
+        elif path == "/api/v1/admin/payments":
+            self.send_json({"items":[{**NORMAL_ORDER,"user_name":"Тест"}]})
+        elif path == "/api/v1/admin/payments/fixture-paid-order":
+            self.send_json(NORMAL_DETAIL)
         elif path == "/api/v1/admin/stars-reviews":
             if ME["user"]["role"] not in ("admin","superadmin") or not ME["user"].get("mfa_verified"):
                 self.send_json({},403)
@@ -160,6 +166,10 @@ class Fixture(BaseHTTPRequestHandler):
             self.send_json(MSGS[-1])
         elif path == "/api/v1/reports":
             self.send_json({"public_id":"fixture-report"})
+        elif path == "/api/v1/admin/payments/fixture-paid-order/refund":
+            NORMAL_DETAIL["refund_status"]="pending"
+            NORMAL_DETAIL["can_refund"]=False
+            self.send_json({"error":{"message":"Подтверждение не получено"}},502)
         elif path == "/api/v1/admin/stars-reviews/receipt-1/refund":
             if ME["user"]["role"]!="superadmin" or not ME["user"].get("mfa_verified") or not STARS_REVIEWS[0]["can_refund"]:
                 self.send_json({},403)
@@ -434,6 +444,22 @@ def main():
         desktop.get_by_role("button",name="Закрытые",exact=True).click()
         expect(desktop.get_by_text("Сопоставлено с заказом",exact=True)).to_be_visible()
         assert len([path for path,_,_ in WRITES if path=="/api/v1/admin/stars-reviews/receipt-1/refund"])==1
+        # Existing paid order admin views must use exact XTR, not RUB, and never retry uncertainty.
+        desktop.goto(BASE + "/admin/payments")
+        expect(desktop.get_by_text("149 XTR",exact=True)).to_be_visible()
+        desktop.get_by_role("link",name="Открыть",exact=True).click()
+        expect(desktop.get_by_text("149 XTR",exact=True)).to_be_visible()
+        desktop.get_by_role("button",name="Запросить возврат",exact=True).click()
+        normal=desktop.get_by_role("dialog",name="Подтвердить запрос возврата")
+        expect(normal.get_by_text("synthetic-normal-charge",exact=True)).to_be_visible()
+        confirm=normal.get_by_role("button",name="Подтвердить запрос возврата")
+        expect(confirm).to_be_disabled()
+        normal.get_by_label("Причина возврата").fill("Только локальная тестовая сверка")
+        normal.get_by_role("checkbox").check()
+        confirm.click()
+        expect(desktop.get_by_text("Возврат ожидает подтверждения провайдера.",exact=False)).to_be_visible()
+        expect(desktop.get_by_role("button",name="Запросить возврат",exact=True)).to_have_count(0)
+        assert len([path for path,_,_ in WRITES if path=="/api/v1/admin/payments/fixture-paid-order/refund"])==1
         desktop.goto(BASE + "/login?next=%2F%5Cevil.example")
         expect(desktop).to_have_url(BASE + "/account")
         browser.close()

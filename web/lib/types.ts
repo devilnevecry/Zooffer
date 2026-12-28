@@ -613,6 +613,8 @@ export interface AdminPaymentEvent {
 
 export interface AdminPaymentDetail {
   order: BillingOrder;
+  refund_status?: "pending" | "succeeded" | null;
+  can_refund?: boolean;
   payment_id: string | null;
   events: AdminPaymentEvent[];
 }

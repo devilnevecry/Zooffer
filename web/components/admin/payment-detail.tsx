@@ -4,9 +4,9 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { useAuth } from "../auth-provider";
-import { useToast } from "../toast-provider";
+import { Modal } from "../modal";
 import { api, ClientApiError } from "@/lib/client";
-import { formatDateTime, formatPrice } from "@/lib/format";
+import { formatDateTime, formatPaymentAmount } from "@/lib/format";
 import type { AdminPaymentDetail } from "@/lib/types";
 
 const statusLabels: Record<string, string> = {
@@ -20,56 +20,62 @@ const statusLabels: Record<string, string> = {
 
 export function PaymentDetail({ initial }: { initial: AdminPaymentDetail }) {
   const { user } = useAuth();
-  const showToast = useToast();
   const [detail, setDetail] = useState(initial);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [checked, setChecked] = useState(false);
+  const [uncertain, setUncertain] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
 
-  const canWrite = user?.role === "superadmin";
+  const canWrite = user?.role === "superadmin" && user.mfa_verified === true;
   const order = detail.order;
-
-  const refund = async () => {
-    if (
-      !window.confirm("Оформить возврат? Платные возможности будут отключены сразу после возврата.")
-    ) {
-      return;
+  const canRefund =
+    canWrite &&
+    detail.can_refund === true &&
+    detail.refund_status !== "pending" &&
+    order.status === "paid" &&
+    !uncertain;
+  const reload = async () => {
+    try {
+      const updated = await api<AdminPaymentDetail>(`/api/v1/admin/payments/${order.public_id}`);
+      setDetail(updated);
+      return updated;
+    } catch (err) {
+      setError(err instanceof ClientApiError ? err.message : "Не удалось загрузить статус заказа.");
+      return null;
     }
+  };
+  const refund = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!canRefund || busy || !checked || reason.trim().length < 3) return;
     setBusy(true);
+    setError("");
+    setMessage("");
     try {
       const updated = await api<AdminPaymentDetail>(
         `/api/v1/admin/payments/${order.public_id}/refund`,
-        { method: "POST", body: { reason: reason.trim() } },
+        {
+          method: "POST",
+          body: { reason: reason.trim() },
+        },
       );
       setDetail(updated);
-      setReason("");
-      showToast("Возврат оформлен, подписка отключена", "success");
-    } catch (err) {
-      showToast(
-        err instanceof ClientApiError ? err.message : "Не удалось оформить возврат",
-        "error",
+      setMessage(
+        updated.refund_status === "succeeded" || updated.order.status === "refunded"
+          ? "Провайдер подтвердил возврат. Доступ рассчитывается по действующим оплаченным периодам."
+          : "Запрос принят; проверяйте состояние возврата.",
       );
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const confirmCrypto = async () => {
-    if (!window.confirm("Подтвердить поступление крипты и активировать подписку?")) {
-      return;
-    }
-    setBusy(true);
-    try {
-      const updated = await api<AdminPaymentDetail>(
-        `/api/v1/admin/payments/${order.public_id}/confirm`,
-        { method: "POST" },
+      setOpen(false);
+      await reload();
+    } catch {
+      setOpen(false);
+      setUncertain(true);
+      setError(
+        "Возврат не подтверждён. Не повторяйте запрос; запрашиваем состояние заказа для сверки.",
       );
-      setDetail(updated);
-      showToast("Оплата подтверждена, подписка активирована", "success");
-    } catch (err) {
-      showToast(
-        err instanceof ClientApiError ? err.message : "Не удалось подтвердить оплату",
-        "error",
-      );
+      await reload();
     } finally {
       setBusy(false);
     }
@@ -96,7 +102,7 @@ export function PaymentDetail({ initial }: { initial: AdminPaymentDetail }) {
           </div>
           <div>
             <dt>Сумма</dt>
-            <dd>{formatPrice(order.amount_kopecks)}</dd>
+            <dd>{formatPaymentAmount(order.amount_kopecks, order.currency)}</dd>
           </div>
           <div>
             <dt>Статус</dt>
@@ -124,63 +130,137 @@ export function PaymentDetail({ initial }: { initial: AdminPaymentDetail }) {
           <p className="tg-hint">Демонстрационный заказ. Реальных списаний по нему не было.</p>
         )}
 
-        {order.provider === "crypto" &&
-          (order.status === "pending" || order.status === "created") && (
-            <div className="admin-refund">
-              {canWrite ? (
-                <>
-                  <p className="muted small">
-                    Проверьте поступление на кошелёк, затем подтвердите платёж. Пользователь получит
-                    подписку сразу после подтверждения.
-                  </p>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    disabled={busy}
-                    onClick={() => void confirmCrypto()}
-                  >
-                    {busy ? "Подтверждаем…" : "Подтвердить крипто-оплату"}
-                  </button>
-                </>
-              ) : (
-                <p className="muted small">
-                  Подтверждение доступно только суперадминистратору с подтверждённой 2FA.
-                </p>
-              )}
-            </div>
-          )}
-
-        {order.status === "paid" && (
-          <div className="admin-refund">
-            {canWrite ? (
-              <>
-                <label className="field">
-                  <span>Причина возврата</span>
-                  <textarea
-                    className="input"
-                    rows={3}
-                    maxLength={400}
-                    value={reason}
-                    onChange={(event) => setReason(event.target.value)}
-                    placeholder="Например: обращение пользователя, дублирующая оплата"
-                  />
-                </label>
-                <button
-                  type="button"
-                  className="btn btn-danger btn-sm"
-                  disabled={busy || reason.trim().length < 3}
-                  onClick={() => void refund()}
-                >
-                  {busy ? "Оформляем…" : "Оформить возврат"}
-                </button>
-              </>
-            ) : (
-              <p className="muted small">
-                Возврат доступен только суперадминистратору с подтверждённой 2FA.
-              </p>
-            )}
-          </div>
+        {order.provider === "crypto" && (
+          <p className="notice warn">
+            Ручное подтверждение крипто-оплаты недоступно. Для цифровых товаров используется
+            Telegram Stars, когда платёжный провайдер подключён.
+          </p>
         )}
+        {detail.refund_status === "pending" && (
+          <p className="notice warn" role="status">
+            Возврат ожидает подтверждения провайдера. Повторный запрос недоступен.
+          </p>
+        )}
+        {detail.refund_status === "succeeded" && (
+          <p className="notice" role="status">
+            Возврат подтверждён.
+          </p>
+        )}
+        {uncertain && (
+          <p className="notice warn">
+            В этом сеансе был неопределённый ответ. Повторный запрос возврата отключён; необходима
+            сверка.
+          </p>
+        )}
+        {message && (
+          <p className="notice" role="status">
+            {message}
+          </p>
+        )}
+        {error && (
+          <p className="notice warn" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="btn-row">
+          <button
+            className="btn btn-secondary btn-sm"
+            type="button"
+            disabled={busy}
+            onClick={() => void reload()}
+          >
+            Обновить статус
+          </button>
+          {canRefund && (
+            <button
+              type="button"
+              className="btn btn-danger btn-sm"
+              disabled={busy}
+              onClick={() => {
+                setReason("");
+                setChecked(false);
+                setOpen(true);
+              }}
+            >
+              Запросить возврат
+            </button>
+          )}
+        </div>
+        {!canWrite && order.status === "paid" && (
+          <p className="muted small">
+            Решение о возврате доступно только суперадминистратору с подтверждённой 2FA.
+          </p>
+        )}
+        <Modal
+          open={open}
+          onClose={() => {
+            if (!busy) setOpen(false);
+          }}
+          title="Подтвердить запрос возврата"
+        >
+          <form onSubmit={refund}>
+            <p className="modal-lead">
+              После отправки провайдеру отмена может быть невозможна. Не повторяйте операцию при
+              неопределённом ответе. Доступ к подписке рассчитывается по оставшимся оплаченным
+              периодам.
+            </p>
+            <dl className="detail-list stars-review-facts">
+              <div>
+                <dt>Заказ</dt>
+                <dd>{order.public_id}</dd>
+              </div>
+              <div>
+                <dt>Сумма</dt>
+                <dd>{formatPaymentAmount(order.amount_kopecks, order.currency)}</dd>
+              </div>
+              <div>
+                <dt>Идентификатор оплаты</dt>
+                <dd>{detail.payment_id ?? "—"}</dd>
+              </div>
+            </dl>
+            <div className="field">
+              <label htmlFor="refund-reason">Причина возврата</label>
+              <textarea
+                id="refund-reason"
+                className="textarea"
+                rows={3}
+                required
+                minLength={3}
+                maxLength={400}
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+                disabled={busy}
+              />
+            </div>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={checked}
+                onChange={(event) => setChecked(event.target.checked)}
+                required
+                disabled={busy}
+              />
+              Сумма и заказ сверены. Подтверждаю запрос возврата.
+            </label>
+            <div className="btn-row">
+              <button
+                type="submit"
+                className="btn btn-danger"
+                disabled={busy || !checked || reason.trim().length < 3}
+              >
+                {busy ? "Отправляем запрос…" : "Подтвердить запрос возврата"}
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={busy}
+                onClick={() => setOpen(false)}
+              >
+                Отмена
+              </button>
+            </div>
+          </form>
+        </Modal>
       </section>
 
       <section className="section">
