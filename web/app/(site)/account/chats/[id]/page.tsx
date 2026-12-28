@@ -19,7 +19,7 @@ export default async function ChatDetailPage({ params }: { params: Promise<{ id:
   );
   return (
     <div className="page-tight">
-      <ChatPanel initial={detail} />
+      <ChatPanel key={id} initial={detail} />
     </div>
   );
 }

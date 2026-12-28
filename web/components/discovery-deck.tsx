@@ -52,6 +52,8 @@ export function DiscoveryDeck({ initialFeed }: { initialFeed: DiscoveryFeed | nu
   const [leaving, setLeaving] = useState<Direction | null>(null);
   const [busy, setBusy] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [loadError, setLoadError] = useState(!initialFeed);
+  const [favoriteBusy, setFavoriteBusy] = useState(false);
   const [match, setMatch] = useState<{ conversationId: string; name: string } | null>(null);
   const [favorites, setFavorites] = useState<Set<string>>(new Set());
   const leavingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -62,6 +64,7 @@ export function DiscoveryDeck({ initialFeed }: { initialFeed: DiscoveryFeed | nu
   const loadMore = useCallback(async () => {
     if (!user || needsAccountCompletion(user) || loadingMore || !hasMore) return;
     setLoadingMore(true);
+    setLoadError(false);
     try {
       const query = cursor ? `&cursor=${encodeURIComponent(cursor)}` : "";
       const feed = await api<DiscoveryFeed>(`/api/v1/discovery/feed?limit=20${query}`);
@@ -70,22 +73,22 @@ export function DiscoveryDeck({ initialFeed }: { initialFeed: DiscoveryFeed | nu
         return [...existing, ...feed.items.filter((item) => !seen.has(item.public_id))];
       });
       setCursor(feed.next_cursor);
-      setHasMore(feed.has_more);
+      setHasMore(feed.has_more && Boolean(feed.next_cursor) && feed.next_cursor !== cursor);
       setQuota(feed.quota);
     } catch {
-      // Filling the deck is best-effort; the visible card stays usable.
+      setLoadError(true);
     } finally {
       setLoadingMore(false);
     }
   }, [user, loadingMore, hasMore, cursor]);
 
   useEffect(() => {
-    if (items.length > 2 || !hasMore || !user || needsAccountCompletion(user)) return;
+    if (items.length > 2 || !hasMore || !user || needsAccountCompletion(user) || loadError) return;
     const timer = window.setTimeout(() => {
       void loadMore();
     }, 200);
     return () => window.clearTimeout(timer);
-  }, [items.length, hasMore, user, loadMore]);
+  }, [items.length, hasMore, user, loadMore, loadError]);
 
   useEffect(
     () => () => {
@@ -105,7 +108,7 @@ export function DiscoveryDeck({ initialFeed }: { initialFeed: DiscoveryFeed | nu
   };
 
   const swipe = async (direction: Direction) => {
-    if (busy || leaving || !current) return;
+    if (busy || leaving || match || !current) return;
     if (!user) {
       router.push("/register?next=/discovery");
       return;
@@ -172,7 +175,7 @@ export function DiscoveryDeck({ initialFeed }: { initialFeed: DiscoveryFeed | nu
   };
 
   const toggleFavorite = async () => {
-    if (!current) return;
+    if (!current || favoriteBusy || busy || leaving || match) return;
     if (!user) {
       router.push("/login?next=/discovery");
       return;
@@ -182,6 +185,7 @@ export function DiscoveryDeck({ initialFeed }: { initialFeed: DiscoveryFeed | nu
       return;
     }
     const saved = favorites.has(current.public_id);
+    setFavoriteBusy(true);
     try {
       await api(`/api/v1/favorites/${current.public_id}`, {
         method: saved ? "DELETE" : "POST",
@@ -195,10 +199,13 @@ export function DiscoveryDeck({ initialFeed }: { initialFeed: DiscoveryFeed | nu
       showToast(saved ? "Удалено из избранного" : "Сохранено в избранное");
     } catch {
       showToast("Не удалось обновить избранное", "error");
+    } finally {
+      setFavoriteBusy(false);
     }
   };
 
   const undo = async () => {
+    if (busy || leaving || match) return;
     if (!user) {
       router.push("/login?next=/discovery");
       return;
@@ -207,6 +214,7 @@ export function DiscoveryDeck({ initialFeed }: { initialFeed: DiscoveryFeed | nu
       router.push(accountCompletionPath("/discovery"));
       return;
     }
+    setBusy(true);
     try {
       await api("/api/v1/discovery/undo", { method: "POST" });
       showToast("Последнее решение отменено");
@@ -219,6 +227,8 @@ export function DiscoveryDeck({ initialFeed }: { initialFeed: DiscoveryFeed | nu
       setLeaving(null);
     } catch (err) {
       showToast(err instanceof ClientApiError ? err.message : "Не удалось отменить", "error");
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -258,7 +268,16 @@ export function DiscoveryDeck({ initialFeed }: { initialFeed: DiscoveryFeed | nu
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
-      if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
+      if (
+        match ||
+        event.defaultPrevented ||
+        event.repeat ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        target?.closest("[role=dialog],input,textarea,select,[contenteditable=true]")
+      )
+        return;
       if (event.key === "ArrowRight" || event.key === "ArrowUp") {
         event.preventDefault();
         void swipe("like");
@@ -426,6 +445,7 @@ export function DiscoveryDeck({ initialFeed }: { initialFeed: DiscoveryFeed | nu
                     onClick={() => void undo()}
                     aria-label="Отменить последнее действие (Z)"
                     title="Отменить последнее действие (Z)"
+                    disabled={busy || Boolean(leaving)}
                   >
                     <UndoIcon />
                   </button>
@@ -445,6 +465,7 @@ export function DiscoveryDeck({ initialFeed }: { initialFeed: DiscoveryFeed | nu
                     onClick={() => void toggleFavorite()}
                     aria-label="Добавить в избранное (F)"
                     aria-pressed={favorites.has(current.public_id)}
+                    disabled={favoriteBusy || busy || Boolean(leaving)}
                     title="В избранное (F)"
                   >
                     <HeartIcon fill={favorites.has(current.public_id) ? "currentColor" : "none"} />
@@ -468,11 +489,27 @@ export function DiscoveryDeck({ initialFeed }: { initialFeed: DiscoveryFeed | nu
             ) : (
               <div className="empty-state deck-empty">
                 <PawIcon width={44} height={44} />
-                <h2>На сегодня всё</h2>
+                <h2>
+                  {loadError
+                    ? "Не удалось загрузить подбор"
+                    : loadingMore
+                      ? "Загружаем…"
+                      : "На сегодня всё"}
+                </h2>
                 <p>
-                  Вы посмотрели все подходящие объявления. Загляните позже — новые истории
-                  появляются каждый день.
+                  {loadError
+                    ? "Проверьте соединение и попробуйте обновить страницу."
+                    : "Сейчас нет других подходящих объявлений. Попробуйте изменить фильтры или загляните позже."}
                 </p>
+                {loadError && (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => window.location.reload()}
+                  >
+                    Обновить подбор
+                  </button>
+                )}
                 <Link href="/search" className="btn btn-secondary">
                   Перейти к поиску
                 </Link>
@@ -548,7 +585,7 @@ export function DiscoveryDeck({ initialFeed }: { initialFeed: DiscoveryFeed | nu
                 onClick={() => void loadMore()}
                 disabled={loadingMore}
               >
-                {loadingMore ? "Загружаем…" : "Загрузить ещё"}
+                {loadingMore ? "Загружаем…" : loadError ? "Повторить загрузку" : "Загрузить ещё"}
               </button>
             )}
           </aside>

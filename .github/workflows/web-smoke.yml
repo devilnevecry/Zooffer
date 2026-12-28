@@ -47,3 +47,26 @@ jobs:
             sleep 1
           done
           CHROMIUM_EXECUTABLE="$(command -v google-chrome)" python tests/community_smoke.py
+
+  container:
+    name: Production web container (non-root)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Build isolated production image
+        run: docker build --tag zooffer-web:test ./web
+      - name: Check runtime user and writable cache
+        run: |
+          docker run --rm --entrypoint sh zooffer-web:test -c 'test "$(id -u)" != 0 && test -w /app/.next/cache'
+      - name: Smoke standalone web server
+        run: |
+          docker run -d --name zooffer-web-test -p 127.0.0.1:3100:3000 zooffer-web:test
+          trap 'docker logs zooffer-web-test; docker rm -f zooffer-web-test >/dev/null' EXIT
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:3100/community -o /tmp/zooffer-community.html && grep -q "Zooffer" /tmp/zooffer-community.html; then exit 0; fi
+            sleep 1
+          done
+          exit 1

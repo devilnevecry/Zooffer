@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "./auth-provider";
 import { HeartIcon } from "./icons";
 import { useToast } from "./toast-provider";
+import { accountCompletionPath, needsAccountCompletion } from "@/lib/navigation";
 import { api } from "@/lib/client";
 import type { FavoriteList } from "@/lib/types";
 
@@ -17,7 +18,7 @@ export function FavoriteButton({ listingId }: { listingId: string }) {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || needsAccountCompletion(user)) return;
     let cancelled = false;
     api<FavoriteList>("/api/v1/favorites")
       .then((data) => {
@@ -32,8 +33,13 @@ export function FavoriteButton({ listingId }: { listingId: string }) {
   }, [user, listingId]);
 
   const toggle = async () => {
+    if (busy) return;
     if (!user) {
       router.push(`/login?next=${encodeURIComponent(window.location.pathname)}`);
+      return;
+    }
+    if (needsAccountCompletion(user)) {
+      router.push(accountCompletionPath(window.location.pathname));
       return;
     }
     setBusy(true);

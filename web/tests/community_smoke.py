@@ -21,6 +21,18 @@ PREVIEW = {"can_buy": True, "reason": "", "current_plan": None, "plan_name": "Pl
 REQUESTS = []
 ME = {"user": USER, "csrf_token": "fixture-only"}
 WRITES = []
+LISTING = {"public_id":"pet-1","slug":"fixture-pet","title":"Тестовое пристройство","purpose":"adoption","price_kopecks":None,"currency":"RUB","negotiable":False,"city":{"name":"Тестовый город","slug":"fixture-city"},"primary_photo":None,"animal_name":"Луна","species":"cat","breed":None,"sex":"female","age_years":2,"has_pedigree":False,"has_pedigree_document":False,"is_featured":False,"published_at":NOW,"owner":OWNER}
+SECOND = {**LISTING,"public_id":"pet-2","slug":"fixture-second","animal_name":"Оскар","species":"dog"}
+ANIMAL = {"public_id":"animal-1","name":"Луна","species":"cat","breed":None,"sex":"female","age_years":2,"birth_date":None,"colour":"Белая","size":"small","has_pedigree":False,"pedigree_registry":None,"vaccinated":True,"health_notes":None,"description":"Синтетическая анкета","photos":[],"has_pedigree_document":False}
+DETAIL = {**LISTING,"description":"Тестовая анкета без реальных данных","region":None,"expires_at":None,"animal":ANIMAL}
+QUOTA = {"limit":10,"used":0,"remaining":10,"resets_at":NOW,"unlimited":False}
+CONV = {"public_id":"fixture-chat","conversation_type":"match","counterpart":OWNER,
+        "listing":{"public_id":"pet-1","slug":"fixture-pet","title":LISTING["title"],"animal_name":"Луна","primary_photo_url":None},
+        "last_message":None,"unread_count":0,"last_message_at":None,"updated_at":NOW,"blocked":False}
+MSGS = [{"id":f"msg-{index:02d}","body":f"Тестовое сообщение {index}","mine":False,"edited_at":None,
+         "created_at":f"2026-01-01T00:{index:02d}:00Z"} for index in range(1,31)]
+FAVS = []
+MINI_PAGE = False
 REVIEWS = [{"target_type":"story","target_public_id":"fixture-story","status":"pending","title":"Тестовая история","preview":"Текст для проверки","reason":None,"updated_at":NOW}]
 BASE = os.environ.get("ZOFFER_TEST_BASE", "http://127.0.0.1:3100")
 ARTIFACTS = Path(os.environ.get("ZOFFER_TEST_ARTIFACTS", "/tmp/zooffer-ui"))
@@ -59,6 +71,23 @@ class Fixture(BaseHTTPRequestHandler):
             self.send_json(ME)
         elif path == "/api/v1/notifications/unread-count":
             self.send_json({"unread_count": 0})
+        elif path == "/api/v1/public/listings":
+            self.send_json({"items":[LISTING,SECOND],"next_cursor":None,"has_more":False})
+        elif path == "/api/v1/public/listings/fixture-pet":
+            self.send_json(DETAIL)
+        elif path == "/api/v1/discovery/feed":
+            if MINI_PAGE and "cursor=" not in self.path:
+                self.send_json({"items":[LISTING],"next_cursor":"fixture-next","has_more":True,"quota":QUOTA,"guest":False})
+            else:
+                self.send_json({"items":[SECOND] if MINI_PAGE else [LISTING,SECOND],"next_cursor":None,"has_more":False,"quota":QUOTA,"guest":False})
+        elif path == "/api/v1/discovery/quota":
+            self.send_json(QUOTA)
+        elif path == "/api/v1/favorites":
+            self.send_json({"items":FAVS})
+        elif path == "/api/v1/conversations/fixture-chat":
+            self.send_json({"conversation":CONV,"messages":MSGS[-10:],"next_cursor":"older","has_more":True})
+        elif path == "/api/v1/conversations/fixture-chat/messages":
+            self.send_json({"items":MSGS[:-10],"next_cursor":None,"has_more":False})
         elif path == "/api/v1/admin/listings":
             self.send_json({"items": [], "meta": {}})
         elif path == "/api/v1/admin/content-reviews":
@@ -97,6 +126,17 @@ class Fixture(BaseHTTPRequestHandler):
             self.send_json(ME)
         elif path == "/api/v1/billing/preview":
             self.send_json(PREVIEW)
+        elif path == "/api/v1/discovery/swipes":
+            self.send_json({"action":body["action"],"remaining":9,"limit":10,"resets_at":NOW,"unlimited":False,
+                            "match_created":body["action"]=="like","conversation_public_id":"fixture-chat" if body["action"]=="like" else None})
+        elif path == "/api/v1/favorites/pet-1":
+            if LISTING not in FAVS: FAVS.append(LISTING)
+            self.send_json({})
+        elif path == "/api/v1/conversations/fixture-chat/read":
+            self.send_json(CONV)
+        elif path == "/api/v1/conversations/fixture-chat/messages":
+            MSGS.append({"id":"msg-sent","body":body["body"],"mine":True,"edited_at":None,"created_at":"2026-01-01T00:31:00Z"})
+            self.send_json(MSGS[-1])
         elif path == "/api/v1/reports":
             self.send_json({"public_id":"fixture-report"})
         elif path == "/api/v1/admin/content-reviews/story/fixture-story":
@@ -125,6 +165,7 @@ def check_no_overflow(page):
 
 
 def main():
+    global MINI_PAGE
     api = ThreadingHTTPServer(("127.0.0.1", 8000), Fixture)
     threading.Thread(target=api.serve_forever, daemon=True).start()
     with sync_playwright() as p:
@@ -211,6 +252,45 @@ def main():
         expect(mini.get_by_text("100 ₽", exact=True)).to_have_count(0)
         check_no_overflow(mini)
         mini.screenshot(path=ARTIFACTS / "miniapp-dark-payment-disabled.png", full_page=True)
+        # Core journeys against a synthetic pet directory, matching and messages.
+        desktop.goto(BASE + "/search")
+        expect(desktop.get_by_role("heading", name="Луна", exact=True)).to_be_visible()
+        desktop.get_by_role("link", name="Луна", exact=False).click()
+        expect(desktop.get_by_text("Тестовая анкета без реальных данных")).to_be_visible()
+        fav = desktop.get_by_role("button", name="В избранное",exact=True)
+        fav.click()
+        expect(desktop.get_by_role("button",name="В избранном",exact=True)).to_have_attribute("aria-pressed","true")
+        desktop.get_by_role("button", name="Написать владельцу").click()
+        expect(desktop.get_by_role("dialog",name="Начать переписку")).to_be_visible()
+        desktop.keyboard.press("Escape")
+        desktop.goto(BASE + "/discovery")
+        expect(desktop.get_by_role("heading",name="Луна",exact=True).first).to_be_visible()
+        desktop.get_by_role("button",name="Нравится (стрелка вправо)").click()
+        expect(desktop.get_by_role("dialog",name="Это взаимно")).to_be_visible()
+        swipe_count = len([path for path,_,_ in WRITES if path=="/api/v1/discovery/swipes"])
+        desktop.keyboard.press("ArrowRight")
+        expect(desktop.get_by_role("dialog",name="Это взаимно")).to_be_visible()
+        assert len([path for path,_,_ in WRITES if path=="/api/v1/discovery/swipes"])==swipe_count
+        desktop.get_by_role("link",name="Открыть чат").click()
+        expect(desktop.get_by_text("Тестовое сообщение 30",exact=True)).to_be_visible()
+        desktop.get_by_role("button",name="Показать более ранние").click()
+        expect(desktop.get_by_text("Тестовое сообщение 1",exact=True)).to_be_visible()
+        desktop.wait_for_timeout(4500)
+        expect(desktop.get_by_text("Тестовое сообщение 1",exact=True)).to_be_visible()
+        desktop.get_by_label("Сообщение",exact=True).fill("Локальный тест переписки")
+        desktop.get_by_role("button",name="Отправить",exact=True).click()
+        expect(desktop.get_by_text("Локальный тест переписки",exact=True)).to_be_visible()
+        expect(desktop.get_by_text("Тестовое сообщение 1",exact=True)).to_be_visible()
+        desktop.screenshot(path=ARTIFACTS / "chat-fixture.png",full_page=True)
+        MINI_PAGE=True
+        mini.goto(BASE + "/tg")
+        expect(mini.get_by_role("heading",name="Луна",exact=True)).to_be_visible(timeout=15000)
+        mini.get_by_role("button",name="Пропустить",exact=True).click()
+        expect(mini.get_by_role("button",name="Загрузить ещё")).to_be_visible()
+        mini.get_by_role("button",name="Загрузить ещё").click()
+        expect(mini.get_by_role("heading",name="Оскар",exact=True)).to_be_visible()
+        MINI_PAGE=False
+        mini.goto(BASE + "/tg/subscription")
         # Pending Telegram account: cannot access Mini App actions before explicit consent.
         ME["user"] = {**USER, "first_name": None, "onboarding_completed": False}
         mini.reload()
@@ -262,7 +342,7 @@ def main():
         browser.close()
     api.shutdown()
     assert not any(method == "POST" and path in ("/api/v1/billing/orders", "/api/v1/billing/stars/invoice") for method,path in REQUESTS)
-    print("Community, mobile/dark layout, pilot gates, Telegram checkout guard, consent/MFA, report focus and admin moderation: passed")
+    print("Community, mobile/dark layout, pilot gates, Telegram checkout guard, consent/MFA, report focus, admin moderation, search/listing, discovery/match and chat: passed")
 
 
 if __name__ == "__main__":

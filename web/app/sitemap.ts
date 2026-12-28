@@ -3,7 +3,7 @@ import type { MetadataRoute } from "next";
 import { publicPurposeEnabled } from "@/lib/release-policy";
 import { getHome, searchListings } from "@/lib/data";
 
-const purposes = ["sale", "mating", "breeding_pedigree", "adoption", "rehoming"];
+const purposes = ["sale", "mating", "breeding_pedigree", "adoption"];
 const legal = ["rules", "privacy", "terms", "personal-data", "requisites", "offer"];
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
@@ -35,13 +35,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     })),
   ];
 
-  const listingEntries: MetadataRoute.Sitemap = (latest?.items ?? []).map((item) => ({
-    url: `${base}/listing/${item.slug}`,
-    lastModified: item.published_at ? new Date(item.published_at) : now,
-    changeFrequency: "weekly",
-    priority: 0.6,
-    images: item.primary_photo ? [item.primary_photo.url] : undefined,
-  }));
+  const listingEntries: MetadataRoute.Sitemap = (latest?.items ?? [])
+    .filter((item) => publicPurposeEnabled(item.purpose))
+    .map((item) => ({
+      url: `${base}/listing/${item.slug}`,
+      lastModified: item.published_at ? new Date(item.published_at) : now,
+      changeFrequency: "weekly",
+      priority: 0.6,
+      images: item.primary_photo ? [item.primary_photo.url] : undefined,
+    }));
 
   // Ensure the homepage categories are represented even when a feed is empty.
   void home;

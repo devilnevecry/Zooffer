@@ -1,6 +1,6 @@
 # Browser smoke
 
-This smoke test calls the production-built Next app and a synthetic, loopback-only HTTP fixture. It tests public community routes, successful/empty/unavailable API states, 320px and 390px navigation, dark mode, mobile overflow, a disabled Telegram payment route, explicit Telegram consent, web MFA step-up with rotated CSRF, safe deep-link redirects, focus restoration in reporting dialogs, and a moderator review queue. No Telegram or payment provider calls are made.
+This smoke test calls the production-built Next app and a synthetic, loopback-only HTTP fixture. It tests public community routes, successful/empty/unavailable API states, 320px and 390px navigation, dark mode, mobile overflow, a disabled Telegram payment route, explicit Telegram consent, web MFA step-up with rotated CSRF, safe deep-link redirects, focus restoration in reporting dialogs, a moderator review queue, search/listing/favorite flow, mutual interest and keyboard-safe match dialog, chat history preservation during polling, local message send, and Mini App pagination after the final visible card. No Telegram or payment provider calls are made.
 
 In one terminal, run `npm ci --legacy-peer-deps` and `npm run build`, then `npm run start -- --hostname 127.0.0.1 --port 3100` from `web/`. In another terminal, with Python 3.12 and Chromium installed:
 

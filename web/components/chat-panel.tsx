@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { ArrowIcon, ChatIcon, PawIcon, ShieldIcon } from "./icons";
 import { ReportButton } from "./report-button";
@@ -30,17 +30,51 @@ export function ChatPanel({
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [blocked, setBlocked] = useState(initial?.conversation.blocked ?? false);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const [connectionIssue, setConnectionIssue] = useState(false);
+  const [blockBusy, setBlockBusy] = useState(false);
+  const historyLoaded = useRef(false);
+  const requestSequence = useRef(0);
+  const scrollToEnd = useRef(true);
+  const scrollAnchor = useRef<{ height: number; top: number } | null>(null);
   const conversationId = initial?.conversation.public_id;
 
   const load = useCallback(async () => {
     if (!conversationId) return;
+    const request = ++requestSequence.current;
     try {
       const fresh = await api<ConversationDetail>(`/api/v1/conversations/${conversationId}`);
-      setDetail(fresh);
+      if (request !== requestSequence.current) return;
+      const scroll = scrollRef.current;
+      if (!scrollAnchor.current && scroll) {
+        scrollToEnd.current = scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop < 80;
+      }
+      setDetail((current) => {
+        if (!current || !historyLoaded.current) return fresh;
+        const firstTimestamp = fresh.messages[0]?.created_at;
+        const freshIds = new Set(fresh.messages.map((message) => message.id));
+        const older = firstTimestamp
+          ? current.messages.filter(
+              (message) => message.created_at <= firstTimestamp && !freshIds.has(message.id),
+            )
+          : [];
+        return {
+          ...fresh,
+          messages: [...older, ...fresh.messages],
+          next_cursor: current.next_cursor,
+          has_more: current.has_more,
+        };
+      });
       setBlocked(fresh.conversation.blocked);
-    } catch {
-      // Temporary network failures should not wipe the visible conversation.
+      setConnectionIssue(false);
+      if (fresh.conversation.unread_count > 0 && document.visibilityState === "visible") {
+        void api(`/api/v1/conversations/${conversationId}/read`, { method: "POST" }).catch(
+          () => undefined,
+        );
+      }
+    } catch (err) {
+      if (request !== requestSequence.current) return;
+      if (err instanceof ClientApiError && [401, 403, 404].includes(err.status)) setDetail(null);
+      else setConnectionIssue(true);
     }
   }, [conversationId]);
 
@@ -57,17 +91,26 @@ export function ChatPanel({
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
+      requestSequence.current += 1;
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [conversationId, load]);
 
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ block: "end" });
-  }, [detail?.messages.length]);
+  useLayoutEffect(() => {
+    const scroll = scrollRef.current;
+    if (!scroll) return;
+    if (scrollAnchor.current) {
+      scroll.scrollTop =
+        scrollAnchor.current.top + scroll.scrollHeight - scrollAnchor.current.height;
+      scrollAnchor.current = null;
+    } else if (scrollToEnd.current) {
+      scroll.scrollTop = scroll.scrollHeight;
+    }
+  }, [detail?.messages]);
 
   const sendText = async () => {
-    if (!conversationId || !text.trim() || sending) return;
+    if (!conversationId || !text.trim() || sending || blocked) return;
     setSending(true);
     try {
       await api(`/api/v1/conversations/${conversationId}/messages`, {
@@ -76,7 +119,8 @@ export function ChatPanel({
       });
       setText("");
       await load();
-      bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+      if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+      scrollToEnd.current = true;
     } catch (err) {
       showToast(
         err instanceof ClientApiError ? err.message : "Не удалось отправить сообщение",
@@ -99,11 +143,22 @@ export function ChatPanel({
       const page = await api<MessagePageView>(
         `/api/v1/conversations/${conversationId}/messages?cursor=${encodeURIComponent(detail.next_cursor)}`,
       );
+      if (scrollRef.current)
+        scrollAnchor.current = {
+          height: scrollRef.current.scrollHeight,
+          top: scrollRef.current.scrollTop,
+        };
+      historyLoaded.current = true;
       setDetail((current) =>
         current
           ? {
               ...current,
-              messages: [...page.items, ...current.messages],
+              messages: [
+                ...page.items.filter(
+                  (message) => !current.messages.some((existing) => existing.id === message.id),
+                ),
+                ...current.messages,
+              ],
               next_cursor: page.next_cursor,
               has_more: page.has_more,
             }
@@ -117,7 +172,7 @@ export function ChatPanel({
   };
 
   const toggleBlock = async () => {
-    if (!conversationId) return;
+    if (!conversationId || blockBusy) return;
     const nextBlocked = !blocked;
     if (
       nextBlocked &&
@@ -127,6 +182,7 @@ export function ChatPanel({
     ) {
       return;
     }
+    setBlockBusy(true);
     try {
       await api(`/api/v1/conversations/${conversationId}/block`, {
         method: nextBlocked ? "POST" : "DELETE",
@@ -139,6 +195,8 @@ export function ChatPanel({
         err instanceof ClientApiError ? err.message : "Не удалось изменить блокировку",
         "error",
       );
+    } finally {
+      setBlockBusy(false);
     }
   };
 
@@ -185,7 +243,12 @@ export function ChatPanel({
                 : "Взаимное совпадение"}
             </small>
           </span>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => void toggleBlock()}>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => void toggleBlock()}
+            disabled={blockBusy}
+          >
             {blocked ? "Разблокировать" : "Блок"}
           </button>
         </header>
@@ -243,6 +306,7 @@ export function ChatPanel({
               type="button"
               className="btn btn-ghost btn-sm"
               onClick={() => void toggleBlock()}
+              disabled={blockBusy}
             >
               {blocked ? "Снять блокировку" : "Заблокировать пользователя"}
             </button>
@@ -258,9 +322,7 @@ export function ChatPanel({
               <div className="grow">
                 <strong>{conversation.counterpart.display_name ?? "Владелец"}</strong>
                 <div className="muted small">
-                  {blocked
-                    ? "Переписка ограничена блокировкой"
-                    : "Ответ обычно приходит в течение дня"}
+                  {blocked ? "Переписка ограничена блокировкой" : "Переписка внутри Zooffer"}
                 </div>
               </div>
               {conversation.listing && (
@@ -274,7 +336,18 @@ export function ChatPanel({
             </header>
           )}
 
-          <div className="chat-scroll" ref={scrollRef} aria-live="polite">
+          {connectionIssue && (
+            <p role="status" className="notice warn">
+              Не удалось обновить переписку. Повторим запрос при восстановлении соединения.
+            </p>
+          )}
+          <div
+            className="chat-scroll"
+            ref={scrollRef}
+            role="log"
+            aria-live="polite"
+            aria-relevant="additions text"
+          >
             {detail.has_more && (
               <button
                 type="button"
@@ -287,7 +360,7 @@ export function ChatPanel({
             )}
             {detail.messages.map((message) => (
               <div className={`bubble${message.mine ? " mine" : ""}`} key={message.id}>
-                {message.body}
+                <span className="bubble-body">{message.body}</span>
                 <span className="bubble-time">{formatDateTime(message.created_at)}</span>
                 {!message.mine && (
                   <ReportButton
@@ -299,7 +372,6 @@ export function ChatPanel({
                 )}
               </div>
             ))}
-            <div ref={bottomRef} />
           </div>
 
           <form className="composer" onSubmit={send}>
@@ -315,7 +387,7 @@ export function ChatPanel({
               placeholder={blocked ? "Снимите блокировку, чтобы писать" : "Напишите сообщение…"}
               disabled={blocked || sending}
               onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.shiftKey) {
+                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                   event.preventDefault();
                   void sendText();
                 }

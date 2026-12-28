@@ -9,6 +9,7 @@ import { ListingGallery } from "@/components/listing-gallery";
 import { ReportButton } from "@/components/report-button";
 import { ShareButton } from "@/components/share-button";
 import { ArrowIcon, PinIcon, ShieldIcon } from "@/components/icons";
+import { publicPurposeEnabled } from "@/lib/release-policy";
 import { getPublicListing, searchListings } from "@/lib/data";
 import {
   formatAge,
@@ -34,7 +35,8 @@ function plainDescription(value: string | null | undefined) {
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
   const listing = await getPublicListing(slug);
-  if (!listing) return { title: "Объявление не найдено" };
+  if (!listing || !publicPurposeEnabled(listing.purpose))
+    return { title: "Объявление не найдено", robots: { index: false, follow: false } };
   const photo = listing.animal.photos[0];
   return {
     title: `${listing.animal.name} — ${listing.title}`,
@@ -54,7 +56,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 export default async function ListingPage({ params }: PageProps) {
   const { slug } = await params;
   const listing: ListingDetail | null = await getPublicListing(slug);
-  if (!listing) notFound();
+  if (!listing || !publicPurposeEnabled(listing.purpose)) notFound();
 
   const animal = listing.animal;
   const similar = await searchListings({
@@ -63,7 +65,9 @@ export default async function ListingPage({ params }: PageProps) {
     sort: "newest",
   });
   const related =
-    similar?.items.filter((item) => item.public_id !== listing.public_id).slice(0, 3) ?? [];
+    similar?.items
+      .filter((item) => item.public_id !== listing.public_id && publicPurposeEnabled(item.purpose))
+      .slice(0, 3) ?? [];
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
   const isSale = listing.purpose === "sale";
   const structuredData =
@@ -89,14 +93,18 @@ export default async function ListingPage({ params }: PageProps) {
       {structuredData && (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(structuredData).replace(/</g, "\\u003c"),
+          }}
         />
       )}
       <div className="container">
         <nav className="breadcrumbs" aria-label="Хлебные крошки">
           <Link href="/">Главная</Link>
           <span aria-hidden="true">/</span>
-          <Link href={`/catalog/${listing.purpose}`}>{purposeLabel(listing.purpose)}</Link>
+          <Link href={`/catalog/${listing.purpose === "rehoming" ? "adoption" : listing.purpose}`}>
+            {purposeLabel(listing.purpose)}
+          </Link>
           <span aria-hidden="true">/</span>
           <span>{animal.name}</span>
         </nav>

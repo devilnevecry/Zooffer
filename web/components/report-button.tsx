@@ -7,6 +7,7 @@ import { useAuth } from "./auth-provider";
 import { FlagIcon } from "./icons";
 import { Modal } from "./modal";
 import { useToast } from "./toast-provider";
+import { accountCompletionPath, needsAccountCompletion } from "@/lib/navigation";
 import { api, ClientApiError } from "@/lib/client";
 
 export type ReportTarget =
@@ -67,11 +68,16 @@ export function ReportButton({
       return;
     }
     setError("");
+    if (needsAccountCompletion(user)) {
+      router.push(accountCompletionPath(pathname));
+      return;
+    }
     setOpen(true);
   };
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (sending) return;
     setSending(true);
     setError("");
     try {

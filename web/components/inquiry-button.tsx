@@ -7,6 +7,7 @@ import { useAuth } from "./auth-provider";
 import { ChatIcon } from "./icons";
 import { Modal } from "./modal";
 import { useToast } from "./toast-provider";
+import { accountCompletionPath, needsAccountCompletion } from "@/lib/navigation";
 import { api, ClientApiError } from "@/lib/client";
 import type { ConversationDetail } from "@/lib/types";
 
@@ -39,11 +40,16 @@ export function InquiryButton({
       router.push(`/login?next=${encodeURIComponent(pathname)}`);
       return;
     }
+    if (needsAccountCompletion(user)) {
+      router.push(accountCompletionPath(pathname));
+      return;
+    }
     setOpen(true);
   };
 
   const send = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (sending) return;
     setSending(true);
     setError("");
     try {

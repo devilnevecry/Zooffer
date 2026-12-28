@@ -13,6 +13,7 @@ import {
   SparkIcon,
   UndoIcon,
 } from "../icons";
+import { Modal } from "../modal";
 import { useToast } from "../toast-provider";
 import { api, ClientApiError } from "@/lib/client";
 import { formatAge, formatListingPrice, purposeLabel, sexLabel, speciesLabel } from "@/lib/format";
@@ -47,12 +48,15 @@ function DiscoveryDeck({ initial }: { initial: DiscoveryFeed }) {
   const [favorites, setFavorites] = useState<Set<string>>(new Set());
   const [match, setMatch] = useState<{ conversationId: string; name: string } | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [favoriteBusy, setFavoriteBusy] = useState(false);
 
   const current = items[0] ?? null;
 
   const loadMore = useCallback(async () => {
     if (loadingMore || !hasMore) return;
     setLoadingMore(true);
+    setLoadError(false);
     try {
       const query = cursor ? `&cursor=${encodeURIComponent(cursor)}` : "";
       const feed = await api<DiscoveryFeed>(`${FEED_PATH}${query}`);
@@ -61,10 +65,10 @@ function DiscoveryDeck({ initial }: { initial: DiscoveryFeed }) {
         return [...existing, ...feed.items.filter((item) => !seen.has(item.public_id))];
       });
       setCursor(feed.next_cursor);
-      setHasMore(feed.has_more);
+      setHasMore(feed.has_more && Boolean(feed.next_cursor) && feed.next_cursor !== cursor);
       setQuota(feed.quota);
     } catch {
-      // Loading more is best-effort; the visible card remains usable.
+      setLoadError(true);
     } finally {
       setLoadingMore(false);
     }
@@ -72,7 +76,7 @@ function DiscoveryDeck({ initial }: { initial: DiscoveryFeed }) {
 
   const swipe = useCallback(
     async (direction: Direction) => {
-      if (!current || busy || leaving) return;
+      if (!current || busy || leaving || match) return;
       setBusy(true);
       setLeaving(direction);
       haptic(direction === "like" ? "medium" : "light");
@@ -131,12 +135,13 @@ function DiscoveryDeck({ initial }: { initial: DiscoveryFeed }) {
         }
       }
     },
-    [busy, current, haptic, leaving, notify, showToast],
+    [busy, current, haptic, leaving, match, notify, showToast],
   );
 
   const favoriteCurrent = useCallback(async () => {
-    if (!current) return;
+    if (!current || favoriteBusy || busy || leaving || match) return;
     const saved = favorites.has(current.public_id);
+    setFavoriteBusy(true);
     try {
       await api(`/api/v1/favorites/${current.public_id}`, {
         method: saved ? "DELETE" : "POST",
@@ -151,10 +156,14 @@ function DiscoveryDeck({ initial }: { initial: DiscoveryFeed }) {
       showToast(saved ? "Удалено из избранного" : "Сохранено в избранное");
     } catch {
       showToast("Не удалось обновить избранное", "error");
+    } finally {
+      setFavoriteBusy(false);
     }
-  }, [current, favorites, haptic, showToast]);
+  }, [current, favorites, favoriteBusy, busy, leaving, match, haptic, showToast]);
 
   const undo = useCallback(async () => {
+    if (busy || leaving || match) return;
+    setBusy(true);
     try {
       await api("/api/v1/discovery/undo", { method: "POST" });
       const feed = await api<DiscoveryFeed>(FEED_PATH);
@@ -166,19 +175,21 @@ function DiscoveryDeck({ initial }: { initial: DiscoveryFeed }) {
       showToast("Последнее решение отменено");
     } catch (err) {
       showToast(err instanceof ClientApiError ? err.message : "Не удалось отменить", "error");
+    } finally {
+      setBusy(false);
     }
-  }, [haptic, showToast]);
+  }, [busy, leaving, match, haptic, showToast]);
 
   useMainButton({
     text: "Нравится",
     visible: Boolean(current),
-    enabled: Boolean(current) && !busy,
+    enabled: Boolean(current) && !busy && !leaving && !match,
     onClick: () => void swipe("like"),
   });
   useSecondaryButton({
     text: "Пропустить",
     visible: Boolean(current),
-    enabled: Boolean(current) && !busy,
+    enabled: Boolean(current) && !busy && !leaving && !match,
     onClick: () => void swipe("skip"),
   });
 
@@ -278,7 +289,12 @@ function DiscoveryDeck({ initial }: { initial: DiscoveryFeed }) {
           </div>
 
           <div className="tg-actions" aria-label="Действия">
-            <button type="button" className="tg-round tg-round-ghost" onClick={() => void undo()}>
+            <button
+              type="button"
+              className="tg-round tg-round-ghost"
+              disabled={busy || Boolean(leaving)}
+              onClick={() => void undo()}
+            >
               <UndoIcon width={19} height={19} />
               <span>Отменить</span>
             </button>
@@ -296,6 +312,8 @@ function DiscoveryDeck({ initial }: { initial: DiscoveryFeed }) {
               className={`tg-round tg-round-favorite${favorites.has(current.public_id) ? " active" : ""}`}
               onClick={() => void favoriteCurrent()}
               aria-label="В избранное"
+              aria-pressed={favorites.has(current.public_id)}
+              disabled={favoriteBusy || busy || Boolean(leaving)}
             >
               <HeartIcon
                 width={20}
@@ -325,17 +343,29 @@ function DiscoveryDeck({ initial }: { initial: DiscoveryFeed }) {
               onClick={() => void loadMore()}
               disabled={loadingMore}
             >
-              {loadingMore ? "Загружаем…" : "Загрузить ещё"}
+              {loadingMore ? "Загружаем…" : loadError ? "Повторить загрузку" : "Загрузить ещё"}
             </button>
           )}
         </>
       ) : (
-        <MiniEmpty
-          title="На сегодня всё"
-          text="Вы посмотрели подходящие объявления. Новые истории появятся позже — или уточните фильтры."
-          href="/tg/search"
-          action="Перейти к поиску"
-        />
+        <>
+          <MiniEmpty
+            title={loadError ? "Не удалось загрузить подбор" : "На сегодня всё"}
+            text="Вы посмотрели подходящие объявления. Новые истории появятся позже — или уточните фильтры."
+            href="/tg/search"
+            action="Перейти к поиску"
+          />
+          {hasMore && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={loadingMore}
+              onClick={() => void loadMore()}
+            >
+              {loadingMore ? "Загружаем…" : loadError ? "Повторить загрузку" : "Загрузить ещё"}
+            </button>
+          )}
+        </>
       )}
 
       <div className="tg-privacy">
@@ -346,22 +376,13 @@ function DiscoveryDeck({ initial }: { initial: DiscoveryFeed }) {
         </span>
       </div>
 
-      {match && (
-        <div
-          className="tg-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Взаимное совпадение"
-        >
-          <div className="tg-sheet">
-            <span className="tg-sheet-mark">
-              <HeartIcon width={24} height={24} fill="currentColor" />
-            </span>
-            <h2>Это взаимно</h2>
-            <p>
-              Вам понравился {match.name}, и владелец ответил симпатией. Можно начинать разговор —
-              контакты остаются внутри Zooffer.
-            </p>
+      <Modal open={Boolean(match)} onClose={() => setMatch(null)} title="Это взаимно">
+        <p className="modal-lead">
+          Вам понравился {match?.name}, и владелец ответил симпатией. Можно начать разговор внутри
+          Zooffer.
+        </p>
+        <div className="btn-row">
+          {match && (
             <Link
               href={`/tg/chats/${match.conversationId}`}
               className="btn btn-primary btn-sm"
@@ -369,12 +390,12 @@ function DiscoveryDeck({ initial }: { initial: DiscoveryFeed }) {
             >
               Открыть чат
             </Link>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMatch(null)}>
-              Продолжить подбор
-            </button>
-          </div>
+          )}
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMatch(null)}>
+            Продолжить подбор
+          </button>
         </div>
-      )}
+      </Modal>
     </div>
   );
 }
