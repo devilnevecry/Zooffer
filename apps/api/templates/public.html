@@ -1,0 +1,98 @@
+<!doctype html>
+{% macro t(ru,english) -%}{{ english if en else ru }}{%- endmacro %}
+{% macro link(to) -%}{{ to }}{{ '?lang=en' if en else '' }}{%- endmacro %}
+{% macro icon(name) -%}<span class="icon" aria-hidden="true">{% include "icons/"+name+".svg" %}</span>{%- endmacro %}
+{% set home = path=='/' %}
+{% set about = path=='/about' %}
+{% set safety = path=='/safety' %}
+{% set cityName = t('Саратов','Saratov') if city=='saratov' else city %}
+{% set title = t('Знакомства для питомцев','Meet other pets') if home else t('О проекте','About') if about else t('Безопасность','Safety') if safety else cityName %}
+{% set summary = t('Знакомьтесь с владельцами собак и кошек, договаривайтесь о прогулках и помогайте искать пропавших питомцев.','Meet cat and dog owners, plan a walk or help find a missing pet.') if home else t('Как Zooffer объединяет владельцев собак и кошек.','How Zooffer brings cat and dog owners together.') if about else t('Согласие на подбор, проверка документов и защита личных данных.','Consent for introductions, document review and data privacy.') if safety else t('Встречи и взаимопомощь владельцев животных в городе.','Local gatherings and mutual aid for pet owners.') %}
+<html lang="{{ lang }}"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{{ title }} · Zooffer</title>
+<meta name="description" content="{{ summary }}">
+<meta property="og:title" content="{{ title }} · Zooffer">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{{ origin }}{{ link(path) }}">
+<meta property="og:description" content="{{ summary }}">
+<meta property="og:image" content="{{ origin }}/companions.webp">
+{% if preview %}<meta name="robots" content="noindex,nofollow">{% endif %}
+<link rel="canonical" href="{{ origin }}{{ link(path) }}">
+<link rel="alternate" hreflang="ru" href="{{ origin }}{{ path }}">
+<link rel="alternate" hreflang="en" href="{{ origin }}{{ path }}?lang=en">
+<link rel="icon" href="/mark.svg">
+<link rel="preload" as="font" href="/fonts/{{ 'latin' if en else 'cyrillic' }}.woff2" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/fonts.css">
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/public.css">
+<script src="/theme.js"></script>
+</head><body>
+<a class="skip" href="#main">{{ t('К содержанию','Skip to content') }}</a>
+<header><nav aria-label="{{ t('Навигация','Navigation') }}">
+<a class="brand" href="{{ link('/') }}"><img width="50" height="38" src="/mark.svg" alt="">Zooffer</a>
+<a class="info" href="{{ link('/about') }}" {% if about %}aria-current="page"{% endif %}>{{ t('О проекте','About') }}</a>
+<a class="info" href="{{ link('/safety') }}" {% if safety %}aria-current="page"{% endif %}>{{ t('Безопасность','Safety') }}</a>
+<a class="locale" hreflang="{{ t('en','ru') }}" lang="{{ t('en','ru') }}" aria-label="{{ t('EN · English','RU · Русский') }}" href="{{ path }}{{ '' if en else '?lang=en' }}">{{ icon('globe') }}{{ t('EN','RU') }}</a>
+<a class="button secondary" href="{{ link('/app/onboarding') }}">{{ t('Войти','Sign in') }}</a>
+</nav></header>
+<main id="main">
+{% if home %}
+<section class="hero">
+<div class="arch"></div>
+<img class="hero-art" width="1536" height="1024" fetchpriority="high" src="/companions.webp" alt="">
+<div class="hero-copy">
+{% if city %}<a class="where" href="{{ link('/cities/'+city) }}">{{ icon('map-pin') }}{{ cityName }}</a>{% endif %}
+<h1>{{ t('Знакомства','Introductions') }}<br>{{ t('для питомцев','for your pet') }}</h1>
+<p>{{ t('Найдите компанию для прогулок или подберите пару с учётом породы и документов.','Find a walking companion or meet a potential breeding partner with breed and document checks.') }}</p>
+<a class="button" href="{{ link('/app/onboarding') }}">{{ t('Создать анкету','Create a profile') }}{{ icon('arrow-right') }}</a>
+</div></section>
+<section aria-labelledby="local">
+<h2 id="local">{{ t('В вашем городе','In your city') }}</h2>
+<div class="features">
+{% for route,glyph,name,description in [
+ ('walks','footprints',t('Прогулки','Walks'),t('Встречи с собаками в парках и скверах','Meet in a local park or public square')),
+ ('lost','scan-search',t('Потеряшки','Lost pets'),t('Помощь с поиском пропавших питомцев','Help a missing pet get home')),
+ ('services','briefcase-medical',t('Специалисты','Local services'),t('Услуги по уходу и воспитанию','Find grooming and training services'))] %}
+<a class="feature" href="{{ link('/cities/'+city if city else '/about') }}#{{ route }}">
+<span class="feature-icons">{{ icon(glyph) }}{{ icon('arrow-up-right') }}</span>
+<h3>{{ name }}</h3><p>{{ description }}</p>
+</a>{% endfor %}
+</div>
+</section>
+<section class="trust">
+{{ icon('shield-check') }}
+<div><h2>{{ t('Знакомство по обоюдному согласию','Both owners decide') }}</h2>
+<p>{{ t('Личный чат открывается после взаимного выбора. Номер телефона и адрес остаются скрытыми.','Private chat opens only after a mutual choice. Your phone number and address stay private.') }}</p></div>
+<a href="{{ link('/safety') }}">{{ t('Как устроен подбор','How matching works') }}{{ icon('arrow-right') }}</a>
+</section>
+{% else %}
+<article>
+<a href="{{ link('/') }}">{{ t('Главная','Home') }}</a><h1>{{ title }}</h1>
+{% if safety %}
+<p>{{ t('Решение о знакомстве принимаете вы. Согласие на подбор можно отозвать в анкете питомца.','You decide who to meet. Withdraw matching consent in your pet’s profile at any time.') }}</p>
+<h2>{{ t('Подбор пары','Breeding introductions') }}</h2>
+<p>{{ t('Нужны отдельное согласие каждого владельца, подходящие правила для породы и действующие документы. Если правила ещё не утверждены или истёк срок проверки, подбор для вязки закрыт. Знакомства для дружбы доступны отдельно.','Both owners must opt in, the breed must have approved rules and documents must be current. Breeding introductions stay closed if rules are absent or review expires. Friendship is a separate option.') }}</p>
+<p>{{ t('Отметка о документе подтверждает только факт проверки. Обсудите здоровье и происхождение питомцев с ветеринаром и породным клубом до принятия решения.','A document badge records a review only. Discuss health and lineage with a veterinarian and your breed club before deciding.') }}</p>
+<h2>{{ t('Встречи и жалобы','Meetings and reports') }}</h2>
+<p>{{ t('Выберите людное место. Не переводите деньги незнакомцам. Остановите общение и отправьте жалобу при давлении, продаже животных, жестоком обращении или просьбе прислать личные документы. При непосредственной опасности обратитесь в местные экстренные службы.','Choose a public place. Never transfer money to a stranger. Block and report coercion, animal sales, cruelty or requests for private documents. Contact local emergency services in immediate danger.') }}</p>
+<h2 id="privacy">{{ t('Личные данные','Personal data') }}</h2>
+<p>{{ t('Для входа используется почта или идентификатор Telegram. Город и район нужны для местной ленты. Точная дата рождения питомца скрыта от других владельцев. Фото и документы хранятся отдельно от публичной страницы. Сведения о пропаже по ссылке видны без входа до закрытия или истечения срока. Не пишите в них адрес и контакты.','Sign in with email or a Telegram ID. City and district determine local results. Other owners cannot see exact dates of birth. Photos and documents are kept away from the public landing page. Anyone with an active missing pet link can read it until closure or expiry. Leave out addresses and contact details.') }}</p>
+<p>{{ t('Скачать свои данные и удалить аккаунт можно в настройках. Доступ сотрудников к проверкам ограничен ролью и журналируется.','You can download your data and delete your account in Settings. Staff review access is role restricted and audited.') }}</p>
+{% if preview %}<aside>{{ t('Тестовая среда. Используйте только вымышленные сведения и учебные документы. Условия для публичного запуска ещё не утверждены.','Test environment. Use synthetic details and training documents only. Public launch terms await approval.') }}</aside>{% endif %}
+{% else %}
+<p>{{ t('Zooffer объединяет владельцев собак и кошек. Начните с анкеты питомца, выберите цель знакомства и решите, какую информацию можно показать другим участникам.','Zooffer brings cat and dog owners together. Create a pet profile, choose a goal and decide what to share with others.') }}</p>
+{% for slug,glyph,name,copy in [
+('walks','footprints',t('Прогулки','Walks'),t('Выберите время и общественное место. Перед встречей уточните размер группы и особенности поведения собак.','Choose a time and a public meeting place. Check group size and dog temperament before you meet.')),
+('lost','scan-search',t('Потеряшки','Lost pets'),t('Укажите район и приметы питомца. Сообщения очевидцев получит автор объявления. Поиск и оповещения бесплатны.','Share a district and distinguishing features. Sightings go privately to the person who posted the notice. Search and alerts are free.')),
+('services','briefcase-medical',t('Специалисты','Services'),t('Посмотрите одобренные карточки и предложите время. Дождитесь подтверждения специалиста. За срочной помощью обращайтесь напрямую в ветеринарную клинику.','Browse approved listings and request a time. Wait for confirmation from the provider. For urgent care, contact a veterinary clinic directly.'))] %}
+<section id="{{ slug }}"><h2>{{ icon(glyph) }}{{ name }}</h2><p>{{ copy }}</p>
+<a href="{{ link('/app/'+slug) }}">{{ t('Открыть раздел','Open section') }}{{ icon('arrow-right') }}</a></section>
+{% endfor %}
+{% endif %}
+</article>
+{% endif %}
+</main>
+<footer><span>Zooffer</span><a href="{{ link('/about') }}">{{ t('О проекте','About') }}</a><a href="{{ link('/safety') }}">{{ t('Безопасность','Safety') }}</a><a href="{{ link('/safety') }}#privacy">{{ t('Личные данные','Privacy') }}</a></footer>
+</body></html>

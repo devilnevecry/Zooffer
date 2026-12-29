@@ -1,0 +1,255 @@
+{
+  "components": {
+    "schemas": {
+      "Area": {
+        "properties": {
+          "city": {
+            "title": "City",
+            "type": "string"
+          },
+          "en": {
+            "title": "En",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "lat": {
+            "title": "Lat",
+            "type": "number"
+          },
+          "lon": {
+            "title": "Lon",
+            "type": "number"
+          },
+          "ru": {
+            "title": "Ru",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "ru",
+          "en",
+          "lat",
+          "lon",
+          "city"
+        ],
+        "title": "Area",
+        "type": "object"
+      },
+      "Breed": {
+        "properties": {
+          "en": {
+            "title": "En",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "ru": {
+            "title": "Ru",
+            "type": "string"
+          },
+          "species": {
+            "$ref": "#/components/schemas/Species"
+          }
+        },
+        "required": [
+          "id",
+          "ru",
+          "en",
+          "species"
+        ],
+        "title": "Breed",
+        "type": "object"
+      },
+      "City": {
+        "properties": {
+          "en": {
+            "title": "En",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "lat": {
+            "title": "Lat",
+            "type": "number"
+          },
+          "lon": {
+            "title": "Lon",
+            "type": "number"
+          },
+          "ru": {
+            "title": "Ru",
+            "type": "string"
+          },
+          "zone": {
+            "title": "Zone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "ru",
+          "en",
+          "lat",
+          "lon",
+          "zone"
+        ],
+        "title": "City",
+        "type": "object"
+      },
+      "Ok": {
+        "properties": {
+          "ok": {
+            "default": true,
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "title": "Ok",
+        "type": "object"
+      },
+      "Reference": {
+        "properties": {
+          "breeding": {
+            "title": "Breeding",
+            "type": "boolean"
+          },
+          "breeds": {
+            "items": {
+              "$ref": "#/components/schemas/Breed"
+            },
+            "title": "Breeds",
+            "type": "array"
+          },
+          "catalog": {
+            "title": "Catalog",
+            "type": "boolean"
+          },
+          "cities": {
+            "items": {
+              "$ref": "#/components/schemas/City"
+            },
+            "title": "Cities",
+            "type": "array"
+          },
+          "districts": {
+            "items": {
+              "$ref": "#/components/schemas/Area"
+            },
+            "title": "Districts",
+            "type": "array"
+          },
+          "email": {
+            "title": "Email",
+            "type": "boolean"
+          },
+          "local": {
+            "title": "Local",
+            "type": "boolean"
+          },
+          "policy": {
+            "title": "Policy",
+            "type": "string"
+          },
+          "registration": {
+            "title": "Registration",
+            "type": "boolean"
+          },
+          "telegram": {
+            "title": "Telegram",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cities",
+          "districts",
+          "breeds",
+          "registration",
+          "email",
+          "telegram",
+          "policy",
+          "breeding",
+          "catalog",
+          "local"
+        ],
+        "title": "Reference",
+        "type": "object"
+      },
+      "Species": {
+        "enum": [
+          "dog",
+          "cat"
+        ],
+        "type": "string"
+      }
+    }
+  },
+  "info": {
+    "title": "Zooffer",
+    "version": "1.0.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/reference": {
+      "get": {
+        "operationId": "reference_api_v1_reference_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reference"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Reference"
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Health"
+      }
+    },
+    "/ready": {
+      "get": {
+        "operationId": "ready_ready_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ready"
+      }
+    }
+  }
+}

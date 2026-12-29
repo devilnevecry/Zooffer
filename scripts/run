@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mode=${1:?dev or test}
+shift
+case "$mode" in
+  dev|test) export ZOO_ENV_FILE=".local/$mode.env" ;;
+  *) exit 2 ;;
+esac
+export PYTHONPATH=apps/api
+exec .venv/bin/python "$@"

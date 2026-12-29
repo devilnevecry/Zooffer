@@ -1,14 +1,19 @@
-# Zooffer — research and implementation brief
+# Zooffer
 
 **English** · [Русский](README.ru.md)
 
-Zooffer is a proposed pet-owner community with responsible breeding discovery as its distinctive entry point. This repository is intentionally a **research-only clean slate**. No runnable product, demo or deployment is claimed.
+A greenfield community for dog and cat owners. The focus is consent-based introductions, responsible breeding safeguards and local mutual aid. The candidate is under development. No public launch, real charge, veterinary approval or production operator is claimed.
 
-## Read in order
-1. [Market and competitors (Russian)](docs/01-MARKET.ru.md)
-2. [Product specification and UX (Russian)](docs/02-PRODUCT.ru.md)
-3. [Engineering, safety and QA (Russian)](docs/03-ENGINEERING.ru.md)
-4. [Business, launch and acceptance gates (Russian)](docs/04-LAUNCH.ru.md)
-5. [Implementation brief for Astra (Russian)](ASTRA.ru.md)
+[Product brief](docs/02-PRODUCT.ru.md) · [Architecture and trust boundaries](docs/05-DECISIONS.md) · [Design](docs/design/README.md) · [Market](docs/01-MARKET.ru.md) · [Engineering requirements](docs/03-ENGINEERING.ru.md) · [Launch assumptions](docs/04-LAUNCH.ru.md) · [Acceptance](ASTRA.ru.md)
 
-Research snapshot: 29 December 2026. Prices, laws, availability and third-party documentation must be verified before release. Original code versions are preserved in archive branches; do not merge them into the new implementation. All product, design and implementation choices remain proposals pending owner approval. No real payments, deployment, veterinary verification or marketing activity took place.
+![Zooffer public home in Chromium](docs/evidence/home-1440.png)
+
+## Local development
+
+Use Linux or macOS with Bash, Make, Docker Compose v2, Python 3.12, uv 0.13.9 and Node 24 (npm 11). Run `make dev` from the repository root. This creates random local credentials, brings up a PostgreSQL 17 container on loopback 55431, applies checked migrations, compiles the web app and starts FastAPI on 127.0.0.1 port 3000. Check /health and /ready. Stop the foreground server with Ctrl+C. Run `make stop` to stop the databases without removing their volumes. Keep .local private and retain its keys with your database.
+
+Use synthetic information only. Local mail never leaves the machine. There are no seeded accounts, events, payments or businesses. Public information pages are server-rendered. Account access and release gates are separate.
+
+## Verification
+
+Run `make install` and `npx playwright install chromium` if a system Chromium is not available. Run `make verify` for static checks, build, PostgreSQL tests and Chromium. The isolated test database on 55432 is reset by the tests. Do not put user data into it. The test API uses port 3100. Screens are written to artifacts/screens. Run `make schema` after changing API models, `make fmt` to format, and `make audit` for dependency checks. The workflow compares generated files with the commit.

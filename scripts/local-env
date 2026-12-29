@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""Prepare isolated loopback settings. Never read, replace or clone a live configuration."""
+
+import base64
+import os
+import secrets
+import sys
+from pathlib import Path
+
+if len(sys.argv) != 2 or sys.argv[1] not in ("dev", "test"):
+    sys.exit("Usage: scripts/local-env dev|test")
+mode = sys.argv[1]
+path = Path(".local") / f"{mode}.env"
+path.parent.mkdir(exist_ok=True, mode=0o700)
+if path.exists():
+    sys.exit(0)
+os.umask(0o077)
+db = f"zooffer_{mode}"
+pg = 55431 if mode == "dev" else 55432
+port = 3000 if mode == "dev" else 3100
+password = secrets.token_hex(24)
+with path.open("x") as target:
+    target.write(f"""POSTGRES_USER=zooffer
+POSTGRES_PASSWORD={password}
+POSTGRES_DB={db}
+PG_PORT={pg}
+ZOO_MODE={mode}
+ZOO_DATABASE_URL=postgresql://zooffer:{password}@127.0.0.1:{pg}/{db}
+ZOO_ORIGIN=http://127.0.0.1:{port}
+ZOO_VAULT_KEY={base64.urlsafe_b64encode(secrets.token_bytes(32)).decode()}
+ZOO_SIGNING_KEY={secrets.token_urlsafe(48)}
+ZOO_REGISTRATION=true
+ZOO_MAILBOX=.local/{mode}-mail
+""")
+    if mode == "test":
+        target.write(f"""ZOO_BOT_TOKEN=123456:{secrets.token_urlsafe(30)}
+ZOO_WEBHOOK_SECRET={secrets.token_hex(24)}
+ZOO_BREEDING=true
+ZOO_CATALOG=true
+ZOO_BILLING=simulated
+ZOO_PRICE=149
+""")

@@ -1,0 +1,41 @@
+{
+  "name": "zooffer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "dev": "vite apps/web",
+    "build": "tsc --noEmit && vite build apps/web",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "api": "openapi-typescript apps/api/openapi.json -o apps/web/src/api.d.ts",
+    "e2e": "playwright test",
+    "audit": "npm audit --audit-level=high"
+  },
+  "dependencies": {
+    "@tma.js/bridge": "4.0.0",
+    "leaflet": "1.9.4",
+    "lucide-react": "1.96.0",
+    "openapi-fetch": "0.17.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router-dom": "7.18.8"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@biomejs/biome": "2.6.12",
+    "@playwright/test": "1.66.1",
+    "@tma.js/init-data-node": "2.0.8",
+    "@types/leaflet": "1.9.23",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3",
+    "vite": "8.4.6"
+  }
+}

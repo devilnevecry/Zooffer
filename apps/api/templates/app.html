@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="{{ lang }}"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Zooffer</title>
+<link rel="icon" href="/mark.svg">
+<link rel="stylesheet" href="/fonts.css">
+<link rel="stylesheet" href="/tokens.css">
+{% for css in bundle.css %}<link rel="stylesheet" href="/{{ css }}">{% endfor %}
+<script src="/theme.js"></script>
+<script type="module" src="/{{ bundle.file }}"></script>
+</head><body><div id="root" role="presentation"><noscript>{{ 'Enable JavaScript to use Zooffer.' if lang=='en' else 'Включите JavaScript, чтобы открыть Zooffer.' }}</noscript></div></body></html>

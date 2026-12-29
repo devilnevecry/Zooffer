@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mode=${1:?specify dev or test}
+shift
+scripts/local-env "$mode"
+exec docker compose --env-file ".local/$mode.env" -p "zooffer-$mode" -f compose.db.yml "$@"

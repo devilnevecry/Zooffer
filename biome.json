@@ -1,0 +1,14 @@
+{
+  "files": {
+    "includes": [
+      "apps/web/src/**",
+      "!apps/web/src/api.d.ts",
+      "apps/web/vite.config.ts",
+      "qa/**/*.ts",
+      "playwright.config.ts"
+    ]
+  },
+  "formatter": { "enabled": true, "indentStyle": "space", "lineWidth": 105 },
+  "linter": { "enabled": true, "rules": { "preset": "recommended" } },
+  "javascript": { "formatter": { "quoteStyle": "double", "semicolons": "always" } }
+}

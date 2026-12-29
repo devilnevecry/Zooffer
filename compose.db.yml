@@ -1,0 +1,21 @@
+services:
+  db:
+    image: postgres:17-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
+    user: "999:999"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?missing database}
+      POSTGRES_USER: ${POSTGRES_USER:?missing user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?missing password}
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --data-checksums"
+    ports: ["127.0.0.1:${PG_PORT:?missing port}:5432"]
+    volumes:
+      - pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 3s
+      retries: 25
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+volumes:
+  pg:
