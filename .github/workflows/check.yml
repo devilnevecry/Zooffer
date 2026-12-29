@@ -44,9 +44,25 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
-      - run: |
+      - name: Validate local staging configuration
+        run: |
           . scripts/env
-          docker compose --profile staging up --build -d --wait
+          docker compose --profile staging config -q
+      - name: Build nonroot app
+        run: |
+          docker compose --profile staging build app 2>&1 | tee /tmp/build.log || {
+            grep -Ei 'error|failed|denied|not found' /tmp/build.log | tail -4 | cut -c 1-240 | while read -r line; do echo "::error::$line"; done
+            exit 1
+          }
+        shell: bash
+      - name: Start database and application
+        run: |
+          docker compose --profile staging up -d --wait --no-build || {
+            docker compose logs --tail 8 | cut -c 1-180 | while read -r line; do echo "::error::$line"; done
+            exit 1
+          }
+      - name: Smoke and restore
+        run: |
           curl -fsS http://127.0.0.1:8200/ready
           curl -fsS http://127.0.0.1:8200/ | grep -q Zooffer
           scripts/recovery
