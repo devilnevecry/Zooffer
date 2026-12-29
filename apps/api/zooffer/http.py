@@ -49,7 +49,9 @@ async def dispatch(request: Request, call_next: RequestResponseEndpoint) -> Resp
         if path != WEBHOOK:
             await run_in_threadpool(throttle, request.app.state.pool, f"{ip}:{limit}", limit)
         ceiling = 5 * 1024 * 1024 + 4096 if path == "/api/v1/media" else 65536
-        length = request.headers.get("content-length", "")
+        length = request.headers.get(
+            "content-length", "" if "transfer-encoding" in request.headers else "0"
+        )
         if not length.isdigit() or len(length) > 9:
             return problem("length_required", 411)
         if int(length) > ceiling:

@@ -17,3 +17,9 @@ Use synthetic information only. Local mail never leaves the machine. There are n
 ## Verification
 
 Run `make install` and `npx playwright install chromium` if a system Chromium is not available. Run `make verify` for static checks, build, PostgreSQL tests and Chromium. The isolated test database on 55432 is reset by the tests. Do not put user data into it. The test API uses port 3100. Screens are written to artifacts/screens. Run `make schema` after changing API models, `make fmt` to format, and `make audit` for dependency checks. The workflow compares generated files with the commit.
+
+## Local identity and review
+
+Choose **Create a profile** and use a new address ending in .test. Read the one-time code from the indicated file under .local/dev-mail on the server. No code is returned by the API. Complete the profile and opt in only to the desired introductions. The local owner can always view private media. New shared cards await review. The full Telegram browser exercise uses independently signed synthetic data in test mode only.
+
+To review local publications, register a separate synthetic account. Copy its ID from Settings. In a secure operator terminal run `scripts/run dev -m zooffer.operator UUID moderator --reason QA-LOCAL --provision .local/enrollment`. Replace UUID with that account ID. Use a fresh, exclusive filename. Enroll the stored TOTP URI privately, remove the file after enrollment, sign in again and visit /staff. Enrollment invalidates all active sessions. Reviewer, support and admin are distinct roles. Never share the enrollment URI or local mailbox. More in [the design record](docs/05-DECISIONS.md).

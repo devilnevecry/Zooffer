@@ -16,6 +16,7 @@
     "audit": "npm audit --audit-level=high"
   },
   "dependencies": {
+    "@tanstack/react-query": "5.109.0",
     "@tma.js/bridge": "4.0.0",
     "leaflet": "1.9.4",
     "lucide-react": "1.96.0",

@@ -46,7 +46,7 @@
 {% if city %}<a class="where" href="{{ link('/cities/'+city) }}">{{ icon('map-pin') }}{{ cityName }}</a>{% endif %}
 <h1>{{ t('Знакомства','Introductions') }}<br>{{ t('для питомцев','for your pet') }}</h1>
 <p>{{ t('Найдите компанию для прогулок или подберите пару с учётом породы и документов.','Find a walking companion or meet a potential breeding partner with breed and document checks.') }}</p>
-<a class="button" href="{{ link('/app/onboarding') }}">{{ t('Создать анкету','Create a profile') }}{{ icon('arrow-right') }}</a>
+<a class="button" href="/app/onboarding?mode=create{{ '&lang=en' if en else '' }}">{{ t('Создать анкету','Create a profile') }}{{ icon('arrow-right') }}</a>
 </div></section>
 <section aria-labelledby="local">
 <h2 id="local">{{ t('В вашем городе','In your city') }}</h2>

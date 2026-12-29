@@ -1,0 +1,76 @@
+import { randomInt } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { parseEnv } from "node:util";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page } from "@playwright/test";
+import { sign } from "@tma.js/init-data-node";
+
+const env = parseEnv(readFileSync(".local/test.env", "utf8"));
+if (env.ZOO_MODE !== "test" || env.ZOO_ORIGIN !== "http://127.0.0.1:3100" || !env.ZOO_BOT_TOKEN)
+  throw Error("Isolated test settings required");
+
+export function signedLaunch(uid = randomInt(100000, 900000000)) {
+  const data = sign(
+    { user: { id: uid, first_name: "Synthetic" }, query_id: crypto.randomUUID() },
+    env.ZOO_BOT_TOKEN ?? "",
+    new Date(),
+  );
+  return new URLSearchParams({
+    tgWebAppData: data,
+    tgWebAppVersion: "8.0",
+    tgWebAppPlatform: "web",
+  }).toString();
+}
+
+export async function capture(page: Page, name: string, widths = [320, 390, 768, 1440]) {
+  const old = page.viewportSize();
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: width > 768 ? 950 : 844 });
+    await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(() => Promise.all(Array.from(document.images).map((i) => i.decode())));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), name).toBeLessThanOrEqual(
+      width,
+    );
+    expect(await page.getByRole("heading", { level: 1 }).count()).toBe(1);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const height = await page.evaluate(() => document.documentElement.scrollHeight);
+    if (width <= 768 && height > 844) {
+      await page.screenshot({ path: `artifacts/screens/${width}/${name}-viewport.png` });
+      await page.setViewportSize({ width, height });
+    }
+    await page.screenshot({ path: `artifacts/screens/${width}/${name}.png`, fullPage: true });
+    if (width === 390) {
+      const results = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+        .analyze();
+      expect(
+        results.violations.map((v) => [v.id, v.nodes.map((n) => [n.target, n.failureSummary])]),
+        name,
+      ).toEqual([]);
+    }
+  }
+  if (old) await page.setViewportSize(old);
+}
+
+export async function chooseDistrict(page: Page) {
+  await page.getByLabel("Район").selectOption("volzhskiy");
+  await page.getByLabel("Мне исполнилось").check();
+  await page.getByLabel("Принимаю правила").check();
+}
+export async function register(page: Page, uid?: number) {
+  await page.goto(`/app/onboarding?mode=create#${signedLaunch(uid)}`);
+  await chooseDistrict(page);
+  await page.getByRole("button", { name: "Войти через Telegram" }).click();
+  await expect(page).toHaveURL(/\/pets\/new/);
+}
+
+export async function createPet(page: Page, name: string) {
+  await page.getByLabel("Кличка").fill(name);
+  await page.getByLabel("Порода").selectOption("lab");
+  await page.locator("input[name=born]").fill("2023-02-16");
+  await page.locator("select[name=sex]").selectOption("female");
+  await page.locator("select[name=size]").selectOption("large");
+  await page.getByLabel("Показать анкету для дружбы").check();
+  await page.getByRole("button", { name: "Сохранить анкету" }).click();
+  await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+}

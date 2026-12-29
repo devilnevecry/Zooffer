@@ -1,28 +1,193 @@
-import createClient from "openapi-fetch";
-import { useEffect, useState } from "react";
+import { QueryClientProvider, useQuery } from "@tanstack/react-query";
+import {
+  Dog,
+  Settings as Gear,
+  LogOut,
+  type LucideIcon,
+  MapPin,
+  ShieldCheck,
+  UserRound,
+} from "lucide-react";
+import { useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
-import type { paths } from "./api";
+import {
+  BrowserRouter,
+  Link,
+  Navigate,
+  NavLink,
+  Outlet,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
+import { SignIn } from "./auth";
+import { api, cache, label, leave, loadSession, locale, type Model, t, take } from "./client";
+import { PetForm, PetRoute, Pets } from "./profiles";
+import { Settings } from "./settings";
+import { Staff } from "./staff";
+import { connectTelegram } from "./telegram";
+import { Empty, Failure, Loading, Logo, Scope, useAction, useApp } from "./ui";
 import "./styles.css";
 
-const client = createClient<paths>();
-function Setup() {
-  const [registration, set] = useState<boolean | null>(null);
-  const en = document.documentElement.lang === "en";
-  useEffect(() => {
-    void client
-      .GET("/api/v1/reference")
-      .then(({ data }) => set(data?.registration ?? false))
-      .catch(() => set(false));
-  }, []);
+function Rail() {
+  const { me, refData } = useApp();
+  const action = useAction();
+  const menu: [string, LucideIcon, string][] = [
+    ["/app/pets", Dog, t("Питомцы", "Pets")],
+    ["/app/settings", Gear, t("Настройки", "Settings")],
+  ];
   return (
-    <main>
-      <a href={en ? "/?lang=en" : "/"}>Zooffer</a>
-      <h1>{en ? "Sign in" : "Вход"}</h1>
-      <p role="status">
-        {registration === null ? "…" : en ? "Account access is not open yet." : "Вход пока не открыт."}
-      </p>
-    </main>
+    <>
+      <a href="#main" className="skip">
+        {t("К содержанию", "Skip to content")}
+      </a>
+      <div className="layout">
+        <header className="rail">
+          <Logo />
+          <span className="location">
+            <MapPin />
+            {label(refData.cities.find((c) => c.id === me.city))}
+          </span>
+          <nav aria-label={t("Главное меню", "Main menu")}>
+            {menu.map(([to, Icon, name]) => (
+              <NavLink key={to} to={to}>
+                <Icon />
+                {name}
+              </NavLink>
+            ))}
+          </nav>
+          <div className="account-links">
+            {me.role !== "owner" && (
+              <Link to="/staff">
+                <ShieldCheck />
+                {t("Управление", "Staff")}
+              </Link>
+            )}
+            <button
+              type="button"
+              className="plain"
+              onClick={() =>
+                void action.run(async () => {
+                  await take(api.POST("/api/v1/logout"));
+                  leave();
+                })
+              }
+            >
+              <LogOut />
+              {t("Выйти", "Sign out")}
+            </button>
+            {action.feedback}
+          </div>
+        </header>
+        <main className="stack" id="main" tabIndex={-1}>
+          <Outlet />
+        </main>
+        <aside className="context stack">
+          <section className="panel stack">
+            <h2 className="row">
+              <MapPin />
+              {label(refData.districts.find((d) => d.id === me.district))}
+            </h2>
+            <p>
+              {t(
+                "В городе отображается только ваш район. Точную геопозицию мы не запрашиваем.",
+                "Your local area is shown at district level. We do not request a precise location.",
+              )}
+            </p>
+            <Link to="/app/settings">{t("Настроить уведомления", "Alert preferences")}</Link>
+          </section>
+          <a className="text-link" href={t("/safety", "/safety?lang=en")}>
+            <ShieldCheck />
+            {t("Безопасность", "Safety")}
+          </a>
+        </aside>
+      </div>
+    </>
+  );
+}
+
+function App() {
+  const session = useQuery({ queryKey: ["session"], queryFn: loadSession, refetchInterval: 60000 });
+  const reference = useQuery({
+    queryKey: ["reference"],
+    queryFn: () => take(api.GET("/api/v1/reference")),
+  });
+  const location = useLocation();
+  const navigate = useNavigate();
+  const previous = useRef("");
+  const me = session.data?.user;
+  const inAuth = location.pathname === "/app/onboarding";
+  const lang = new URLSearchParams(location.search).get("lang");
+  useEffect(() => {
+    if (location.key !== previous.current) {
+      previous.current = location.key;
+      document.querySelector<HTMLElement>("#main")?.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    }
+    document.title = `${document.querySelector("h1")?.textContent ?? t("Питомцы", "Pets")} · Zooffer`;
+    return connectTelegram(!inAuth, () => {
+      if (window.history.state?.idx > 0) navigate(-1);
+      else navigate("/app/pets");
+    });
+  }, [location.key, inAuth, navigate]);
+  if (session.isError || reference.isError)
+    return (
+      <main className="standalone">
+        <Failure error={session.error ?? reference.error} retry={() => window.location.reload()} />
+      </main>
+    );
+  if (!reference.data || !session.data)
+    return (
+      <main className="standalone">
+        <Loading />
+      </main>
+    );
+  const refData: Model<"Reference"> = reference.data;
+  if (lang === "en" || lang === "ru") document.documentElement.lang = lang;
+  else if (me) document.documentElement.lang = me.locale;
+  if (!me) {
+    return inAuth ? (
+      <SignIn refData={refData} />
+    ) : (
+      <Navigate to={`/app/onboarding?lang=${locale()}`} replace />
+    );
+  }
+  return (
+    <Scope value={{ me, refData }}>
+      <Routes>
+        <Route element={<Rail />}>
+          <Route path="/app/pets" element={<Pets />} />
+          <Route path="/app/pets/new" element={<PetForm />} />
+          <Route path="/app/pets/:id" element={<PetRoute />} />
+          <Route path="/app/pets/:id/edit" element={<PetRoute edit />} />
+          <Route path="/app/settings" element={<Settings />} />
+          <Route path="/staff" element={<Staff />} />
+          <Route path="/app/onboarding" element={<Navigate to="/app/pets" replace />} />
+          <Route path="/app/feed" element={<Navigate to="/app/pets" replace />} />
+          <Route
+            path="*"
+            element={
+              <Empty
+                icon={UserRound}
+                title={t("Раздел недоступен", "Section unavailable")}
+                text={t("Вернитесь в свой профиль.", "Return to your profile.")}
+              >
+                <Link to="/app/pets">{t("Мои питомцы", "My pets")}</Link>
+              </Empty>
+            }
+          />
+        </Route>
+      </Routes>
+    </Scope>
   );
 }
 const root = document.getElementById("root");
-if (root) createRoot(root).render(<Setup />);
+if (root)
+  createRoot(root).render(
+    <QueryClientProvider client={cache}>
+      <BrowserRouter>
+        <App />
+      </BrowserRouter>
+    </QueryClientProvider>,
+  );

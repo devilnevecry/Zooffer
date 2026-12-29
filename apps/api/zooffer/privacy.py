@@ -1,0 +1,100 @@
+"""Data rights. Construct exports by allowlist, never by reflecting database columns."""
+
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Response
+from pydantic import BaseModel, StrictBool
+
+from .auth import Current, clear_cookie, consent, recent
+from .base import Input, Locale, Ok
+from .db import Database, rows
+from .security import vault
+
+router = APIRouter()
+
+
+class Preferences(Input):
+    notifications: StrictBool
+    nearby_alerts: StrictBool
+    locale: Locale
+
+
+@router.put("/me/preferences")
+def preferences(body: Preferences, user: Current, db: Database) -> Ok:
+    db.execute(
+        "UPDATE account SET nearby_alerts=%s,notifications=%s,locale=%s WHERE id=%s",
+        (body.nearby_alerts, body.notifications, body.locale, user.id),
+    )
+    for purpose in ("nearby_alerts", "notifications"):
+        if getattr(user, purpose) != getattr(body, purpose):
+            consent(db, user.id, purpose, getattr(body, purpose))
+    return Ok()
+
+
+class Export(BaseModel):
+    profile: dict[str, Any]
+    records: dict[str, list[dict[str, Any]]]
+
+
+@router.get("/me/export")
+def export(user: Current, db: Database, response: Response) -> Export:
+    recent(user)
+    args = (user.id,)
+    records = {
+        "identities": [
+            {
+                "provider": r["provider"],
+                "value": vault().decrypt(r["sealed"]).decode(),
+                "linked_at": r["linked_at"],
+            }
+            for r in rows(
+                db, "SELECT provider,sealed,linked_at FROM identity WHERE account_id=%s", args
+            )
+        ],
+        "consents": rows(
+            db,
+            "SELECT purpose,version,granted,created_at FROM consent WHERE account_id=%s ORDER BY created_at",
+            args,
+        ),
+        "pets": rows(
+            db, "SELECT p.* FROM pet p JOIN publication u ON p.id=u.id WHERE u.owner_id=%s", args
+        ),
+        "publications": rows(
+            db,
+            "SELECT id,title,body,kind,media_id,state,revision,created_at,updated_at,reviewed_at,reason FROM publication WHERE owner_id=%s",
+            args,
+        ),
+        "proofs": rows(
+            db,
+            "SELECT e.pet_id,e.policy_id,e.status,e.reason,e.expires,e.checks,e.reviewed_at FROM proof e JOIN publication p ON p.id=e.pet_id WHERE p.owner_id=%s",
+            args,
+        ),
+        "media": rows(
+            db,
+            "SELECT id,purpose,created_at,'/api/v1/media/'||id AS authenticated_download FROM media WHERE owner_id=%s",
+            args,
+        ),
+        "blocks": rows(db, "SELECT target_id,created_at FROM block WHERE owner_id=%s", args),
+    }
+    response.headers["Content-Disposition"] = 'attachment; filename="zooffer.json"'
+    return Export(profile=user.model_dump(exclude={"fresh", "step_up"}), records=records)
+
+
+class Delete(Input):
+    confirm: StrictBool
+
+
+@router.post("/me/deletion")
+def delete(body: Delete, user: Current, db: Database, response: Response) -> Ok:
+    recent(user)
+    if not body.confirm:
+        raise HTTPException(422, "confirmation_required")
+    if user.role != "owner":
+        raise HTTPException(409, "staff_release_required")
+    db.execute(
+        "DELETE FROM email_challenge WHERE subject_hash IN (SELECT subject_hash FROM identity WHERE account_id=%s)",
+        (user.id,),
+    )
+    db.execute("DELETE FROM account WHERE id=%s", (user.id,))
+    clear_cookie(response)
+    return Ok()
