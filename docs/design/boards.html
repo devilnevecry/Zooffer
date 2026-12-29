@@ -14,7 +14,7 @@ main{padding:20px}h2{font-size:20px;margin:0}p{font-size:15px;margin:6px 0 18px}
 footer{gap:12px;font-size:14px}em{width:26px;height:26px;border-radius:50%}strong{margin-right:auto}aside{margin:0 0 12px;font-size:18px}
 </style>
 <script type=module>
-const [logo,pair]=await Promise.all(['mark','pair'].map(n=>fetch('../../web/public/'+n+'.svg').then(r=>r.text())))
+const [logo,pair]=await Promise.all(['mark','pair'].map(n=>fetch('../../web/src/art/'+n+'.svg').then(r=>r.text())))
 for (const [name,brand,tint,ink,canvas,muted,line] of [
 ['A · Лесной','#24604C','#E9F1EC','#171B23','#F6F7F9','#475467','#DCE1E8'],
 ['B · Морской','#245BB3','#E8F0FD','#18243A','#F8F9FB','#53617A','#DCE2EB'],

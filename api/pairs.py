@@ -27,6 +27,8 @@ def profiles(c: Conn, ids: list[UUID]) -> list[Row]:
 def reason(p: Row, goal: Goal) -> str | None:
     if not p["friendship" if goal == "friend" else "breeding"]:
         return "consent"
+    if p.get("rejected"):
+        return "rejected"
     if not p["reviewed"]:
         return "review"
     if goal == "breed":

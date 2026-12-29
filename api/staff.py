@@ -15,7 +15,7 @@ router = APIRouter()
 def queue(c: DB, u: User) -> list[Row]:
     staff(u)
     return c.execute(
-        """select id,'pet' as category,name||' · '||breed as title,updated as created from pets where not reviewed and owner<>%(uid)s
+        """select id,'pet' as category,name||' · '||breed as title,updated as created from pets where not reviewed and not rejected and owner<>%(uid)s
  union all select id,'entry',kind||' · '||body,updated from entries where state='pending' and owner<>%(uid)s
  union all select m.id,'media',m.kind||' · '||p.name,m.created from media m join pets p on m.pet=p.id where m.kind<>'vault' and m.state='pending' and p.owner<>%(uid)s
  union all select id,'report',reason||' · '||subject::text,created from reports where resolved is null and owner<>%(uid)s
@@ -63,8 +63,8 @@ def review(
     elif category == "pet":
         require(
             c.execute(
-                """update pets set reviewed=%s,friendship=friendship and %s,breeding=breeding and %s where id=%s and not reviewed and owner<>%s returning id""",
-                (data.approve, data.approve, data.approve, subject, uid),
+                """update pets set reviewed=%s,rejected=not %s,friendship=friendship and %s,breeding=breeding and %s where id=%s and not reviewed and not rejected and owner<>%s returning id""",
+                (data.approve, data.approve, data.approve, data.approve, subject, uid),
             ).fetchone()
         )
     elif category == "report":
@@ -80,7 +80,7 @@ def review(
                 (r["subject"],),
             )
             c.execute(
-                "update pets set reviewed=false,breeding=false,friendship=false where id=%s",
+                "update pets set reviewed=false,rejected=true,breeding=false,friendship=false where id=%s",
                 (r["subject"],),
             )
     else:

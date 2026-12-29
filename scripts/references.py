@@ -1,9 +1,10 @@
 """Only check public sources cited in the original research. No credentials."""
+
 import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from urllib.request import urlopen
 from urllib.error import HTTPError, URLError
+from urllib.request import urlopen
 
 
 def check(url: str) -> str:

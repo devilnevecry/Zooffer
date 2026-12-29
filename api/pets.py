@@ -69,7 +69,7 @@ def change(pet: UUID, p: Pet, c: DB, u: User) -> Row:
     row = require(
         c.execute(
             """update pets set name=%s,breed=%s,born=%s,sex=%s,intact=%s,friendship=%s,breeding=%s,
- reviewed=false,updated=now() where id=%s and owner=%s returning *""",
+ reviewed=false,rejected=false,updated=now() where id=%s and owner=%s returning *""",
             (*values(p), pet, u["id"]),
         ).fetchone()
     )

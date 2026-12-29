@@ -9,3 +9,6 @@ coverage/
 *.dump
 *.log
 .local/
+qa/screens/
+audit.json
+sbom.json
