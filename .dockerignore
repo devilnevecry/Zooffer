@@ -1,0 +1,14 @@
+*
+!api/
+!web/
+web/*
+!web/dist/
+!web/package*.json
+!web/index.html
+!web/public/
+!web/src/
+!web/tsconfig.json
+!pyproject.toml
+!uv.lock
+!requirements.txt
+api/__pycache__/

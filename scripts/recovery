@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Disposable restore on local Docker only. No writes to the source database.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+source scripts/env
+db() { docker compose exec -T db "$@"; }
+dest="restore_$(openssl rand -hex 8)"
+db createdb -U zooffer "$dest"
+trap 'db dropdb -U zooffer "$dest"' EXIT
+db pg_dump -U zooffer --format=custom zooffer | db pg_restore --exit-on-error --single-transaction -U zooffer -d "$dest"
+fingerprint() {
+  db psql -XAt -v ON_ERROR_STOP=1 -U zooffer -d "$1" -c "select string_agg(digest,',' order by name),(select count(*) from accounts),(select count(*) from pets),(select count(*) from entries),(select count(*) from media),(select count(*) from ledger) from migrations;"
+}
+original="$(fingerprint zooffer)"
+copy="$(fingerprint "$dest")"
+[[ "$original" == "$copy" && "$original" == *"|"* && "$original" != "|"* ]]
+db psql -XAt -v ON_ERROR_STOP=1 -U zooffer -d "$dest" <<'SQL'
+begin;
+insert into accounts(login,area,consent) values(gen_random_uuid()::text,'center','restore-check');
+select 1 / count(*) from accounts where consent='restore-check';
+rollback;
+SQL
+echo "Validated restored schema, counts and rollback in ${SECONDS}s"

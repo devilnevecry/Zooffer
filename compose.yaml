@@ -14,5 +14,31 @@ services:
       timeout: 3s
       retries: 20
     restart: unless-stopped
+  app:
+    profiles: [staging]
+    build:
+      context: .
+      secrets: [ca]
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    user: "10001:10001"
+    environment:
+      MODE: local
+      MEDIA_KEY: ${MEDIA_KEY:?generate .env}
+      DATABASE_URL: postgresql://zooffer:${DB_PASSWORD}@db:5432/zooffer
+      ORIGIN: http://127.0.0.1:8200
+    depends_on:
+      db:
+        condition: service_healthy
+    ports: ["127.0.0.1:8200:8000"]
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:8000/ready', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
 volumes:
   data:
+secrets:
+  ca:
+    file: ${CA_BUNDLE:-/etc/ssl/certs/ca-certificates.crt}

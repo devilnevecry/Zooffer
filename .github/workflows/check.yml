@@ -30,8 +30,23 @@ jobs:
       - run: cd web && npm ci && npm run lint && npm run build && npm audit
       - run: uv run ruff check && uv run ruff format --check && uv run mypy
       - run: uv run python -m pytest -q
-      - run: uv run pip-audit
+      - run: uv run python scripts/audit.py
+      - run: uv export --frozen --no-dev --format cyclonedx1.5 -o sbom.json > /dev/null
       - uses: actions/upload-artifact@v4
         with:
           name: screenshots
-          path: qa/screens
+          path: |
+            qa/screens
+            audit.json
+            sbom.json
+  recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          . scripts/env
+          docker compose --profile staging up --build -d --wait
+          curl -fsS http://127.0.0.1:8200/ready
+          curl -fsS http://127.0.0.1:8200/ | grep -q Zooffer
+          scripts/recovery
