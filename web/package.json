@@ -1,0 +1,32 @@
+{
+  "name": "zooffer-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "lint": "eslint src && prettier --check src",
+    "format": "prettier --write src",
+    "dev": "vite",
+    "schema": "openapi-typescript ../docs/openapi.json -o src/contract.ts"
+  },
+  "dependencies": {
+    "leaflet": "^1.9.4",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@types/leaflet": "^1.9.23",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "axe-core": "^4.14.1",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "openapi-typescript": "^7.13.0",
+    "prettier": "^3.10.3",
+    "typescript": "5.9",
+    "typescript-eslint": "^8.79.0",
+    "vite": "^8.4.6"
+  }
+}

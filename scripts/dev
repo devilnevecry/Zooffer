@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+. scripts/env
+docker compose up -d --wait db
+uv sync --frozen
+(cd web && npm ci && npm run build)
+exec .venv/bin/uvicorn api.main:app --host 127.0.0.1 --port 8000 --no-access-log

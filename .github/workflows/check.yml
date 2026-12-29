@@ -1,0 +1,37 @@
+name: Candidate checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      db:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: zooffer_test
+          POSTGRES_PASSWORD: isolated_ci
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 3s --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://postgres:isolated_ci@localhost/zooffer_test
+      MODE: test
+      ORIGIN: http://127.0.0.1:8100
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: '3.12'
+      - run: uv sync --frozen && uv run playwright install --with-deps chromium
+      - run: cd web && npm ci && npm run lint && npm run build && npm audit
+      - run: uv run ruff check && uv run ruff format --check && uv run mypy
+      - run: uv run python -m pytest -q
+      - run: uv run pip-audit
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: qa/screens
