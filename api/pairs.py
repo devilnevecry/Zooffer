@@ -1,10 +1,12 @@
 import os
 from typing import Literal
 from uuid import UUID
+
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import Field
-from .auth import User, Input, reveal
-from .db import DB, Row, Conn, require
+
+from .auth import Input, User, reveal
+from .db import DB, Conn, Row, require
 
 router = APIRouter()
 Goal = Literal["friend", "breed"]

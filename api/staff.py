@@ -1,10 +1,12 @@
-from uuid import UUID
-from typing import Literal
 from datetime import datetime
+from typing import Literal
+from uuid import UUID
+
 from fastapi import APIRouter, HTTPException
 from pydantic import Field
+
+from .auth import Input, User, audit, staff
 from .db import DB, Row, require
-from .auth import User, Input, staff, audit
 
 router = APIRouter()
 

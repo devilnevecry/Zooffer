@@ -1,7 +1,9 @@
-import os, secrets
+import os
+import secrets
+from urllib.parse import urlparse
+
 import pytest
 from fastapi.testclient import TestClient
-from urllib.parse import urlparse
 
 if (
     os.getenv("MODE") != "test"

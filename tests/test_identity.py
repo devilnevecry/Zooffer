@@ -1,21 +1,26 @@
-import time, json, hashlib, hmac, os
-from urllib.parse import urlencode
+import hashlib
+import hmac
+import json
+import os
+import time
 from io import BytesIO
+from urllib.parse import urlencode
+
 from PIL import Image
 
-PET = dict(
-    name="Альфа",
-    breed="dog_corgi",
-    born="2021-12-01",
-    sex="m",
-    intact=True,
-    friendship=True,
-    breeding=False,
-)
+PET = {
+    "name": "Альфа",
+    "breed": "dog_corgi",
+    "born": "2021-12-01",
+    "sex": "m",
+    "intact": True,
+    "friendship": True,
+    "breeding": False,
+}
 
 
 def signed(uid, delta=0):
-    fields = dict(auth_date=int(time.time()) + delta, user=json.dumps({"id": uid}))
+    fields = {"auth_date": int(time.time()) + delta, "user": json.dumps({"id": uid})}
     key = hmac.digest(b"WebAppData", os.environ["BOT_TOKEN"].encode(), "sha256")
     fields["hash"] = hmac.new(
         key,
@@ -30,7 +35,8 @@ def test_telegram(client, owner):
 
     def enter(raw):
         return s.post(
-            "auth/telegram", json=dict(raw=raw, agree=True, adult=True, area="center")
+            "auth/telegram",
+            json={"raw": raw, "agree": True, "adult": True, "area": "center"},
         ).status_code
 
     data = signed(72)
@@ -46,8 +52,8 @@ def test_telegram(client, owner):
     assert enter(data) == 401
     a = owner("beta")
     link = signed(73)
-    assert a.post("auth/link", json=dict(raw=link, confirm=False)).status_code == 422
-    assert a.post("auth/link", json=dict(raw=link, confirm=True)).status_code == 200
+    assert a.post("auth/link", json={"raw": link, "confirm": False}).status_code == 422
+    assert a.post("auth/link", json={"raw": link, "confirm": True}).status_code == 200
     assert a.get("me").json()["linked"]
     assert s.get("me").json()["id"] != a.get("me").json()["id"]
 
@@ -77,9 +83,10 @@ def test_two_owners(owner, db):
         buf = BytesIO()
         Image.new("RGB", (6, 6)).save(buf, "JPEG", exif=b"Exif\0\0sensitive")
         url = pet + "/media?kind=" + kind
-        args = dict(
-            content=buf.getvalue(), headers={"Content-Type": "application/octet-stream"}
-        )
+        args = {
+            "content": buf.getvalue(),
+            "headers": {"Content-Type": "application/octet-stream"},
+        }
         assert b.post(url, **args).status_code == 404
         f = "media/" + a.post(url, **args).json()["id"]
         assert b.get(f).status_code in [403, 404]

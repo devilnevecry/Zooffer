@@ -273,6 +273,7 @@ def export(c: DB, u: User) -> dict[str, Any]:
         "blocks",
         "invoices",
         "notices",
+        "tickets",
     ]:
         result[table] = c.execute(
             sql.SQL("select * from {} where owner=%s").format(sql.Identifier(table)),

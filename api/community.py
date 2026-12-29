@@ -1,11 +1,13 @@
 import os
-from datetime import datetime, UTC, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 from uuid import UUID
+
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import Field
-from .auth import Area, User, Input, reveal
-from .db import DB, Row, require, Conn
+
+from .auth import Area, Input, User, reveal
+from .db import DB, Conn, Row, require
 from .pets import Breed
 
 router = APIRouter()
@@ -129,15 +131,15 @@ def listing(
  and (%(before)s::timestamptz is null or e.created<%(before)s)
  and (not %(following)s or exists(select from interactions i join entries f on f.id=i.entry where i.kind='follow' and i.owner=%(uid)s and f.owner=e.owner))
  order by e.created desc,e.id desc limit 50""",
-        dict(
-            uid=uid,
-            item=item,
-            parent=parent,
-            kind=kind,
-            area=area,
-            before=before,
-            following=following,
-        ),
+        {
+            "uid": uid,
+            "item": item,
+            "parent": parent,
+            "kind": kind,
+            "area": area,
+            "before": before,
+            "following": following,
+        },
     ).fetchall()
 
 
@@ -212,8 +214,10 @@ def interact(
     ).fetchone()
     if prev:
         return prev
-    if action == "join" and e["kind"] == "walk":
-        if (
+    if (
+        action == "join"
+        and e["kind"] == "walk"
+        and (
             require(
                 c.execute(
                     "select count(*) as n from interactions where entry=%s and kind='join'",
@@ -221,8 +225,9 @@ def interact(
                 ).fetchone()
             )["n"]
             >= e["capacity"]
-        ):
-            raise HTTPException(409, "full")
+        )
+    ):
+        raise HTTPException(409, "full")
     return require(
         c.execute(
             "insert into interactions(entry,owner,kind,body) values(%s,%s,%s,%s) returning id",

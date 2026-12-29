@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
+
 from test_identity import PET
 
 
@@ -22,7 +23,7 @@ def test_match(owner, db):
     rooms = a.get("matches").json()
     assert len(rooms) == 1
     url = "matches/" + rooms[0]["id"]
-    msg = dict(nonce=str(uuid4()), body="Привет")
+    msg = {"nonce": str(uuid4()), "body": "Привет"}
     assert x.post(url, json=msg).status_code == 404
     for _ in range(2):
         assert a.post(url, json=msg).status_code == 200
@@ -35,8 +36,8 @@ def test_match(owner, db):
 
 def test_welfare(owner, db, monkeypatch):
     a, b = owner("alpha"), owner("bravo")
-    p = a.post("pets", json=PET | dict(breeding=True)).json()["id"]
-    q = b.post("pets", json=PET | dict(breeding=True, sex="f")).json()["id"]
+    p = a.post("pets", json=PET | {"breeding": True}).json()["id"]
+    q = b.post("pets", json=PET | {"breeding": True, "sex": "f"}).json()["id"]
     db.execute("update pets set reviewed=true")
 
     def vote():

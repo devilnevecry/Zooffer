@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, UTC, timedelta
+from datetime import UTC, datetime, timedelta
+
 import pyotp
 import pytest
 
@@ -43,7 +44,8 @@ def test_groups_and_reports(people, db):
     group = publish(a, m, "group")
     assert (
         b.post(
-            "entries", json=dict(kind="post", body="Привет", area="north", parent=group)
+            "entries",
+            json={"kind": "post", "body": "Привет", "area": "north", "parent": group},
         ).status_code
         == 404
     )
@@ -73,7 +75,7 @@ def test_groups_and_reports(people, db):
 def test_area_and_capacity(people, db):
     a, b, x, m = people
     for s, area in [(b, "center"), (x, "north")]:
-        assert s.put("me", json=dict(alerts=True, area=area)).status_code == 200
+        assert s.put("me", json={"alerts": True, "area": area}).status_code == 200
     lost = publish(a, m, "lost")
     assert len(b.get("notices").json()) == 1 and not x.get("notices").json()
     assert (
