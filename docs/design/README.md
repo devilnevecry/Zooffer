@@ -1,0 +1,9 @@
+# Zooffer design system
+
+Owner selection on 2026-12-29 — [B · Глубокий синий](B.png). Alternatives [A](A.png) and [C](C.png) are retained as design records only. Each comparison uses the same public welcome and mobile matching layout. City and verification text on these boards are illustrative. These are design studies, not acceptance evidence.
+
+[Component catalogue](kit.html) · [Light](kit-light.png) · [Dark](kit-dark.png). The catalogue is a static specimen. Use the application for functional checks. Shared [tokens](../../apps/web/public/tokens.css) define backgrounds, text, affordance, warning, success and focus. The decorative line is unsuitable as a form boundary. Use control for that. Buttons and links have visible focus, labels and a 44px touch target. Critical messages combine text and color. Use 8px rhythm with 4px increments, 12px radius, 160ms motion and a reduced motion alternative. Respect safe areas. Keep owner contact details out of pet cards. Use a neutral icon when a photo is absent.
+
+The original [symbol](../../apps/web/public/mark.svg) joins a cat's ears and a dog's folded ear into an open loop. Use the SVG stroke in one color. Leave one ear of clear space. Wordmark uses Manrope 800. [Square icon](telegram.png) is an export for owner review only. [Manrope](../../apps/web/public/fonts/LICENSE) was bundled from Fontsource 6.0.0 (Latin and Cyrillic). [Lucide](../../apps/web/public/LUCIDE-LICENSE) provides UI glyphs. The banner is an original AI-generated ink illustration of two animals. It may never stand in for a real profile, customer, review, or moderation record.
+
+Contrast checks run with `python3 -m unittest qa.test_design`. Verify interaction, zoom, translated text and assisted navigation separately. The runtime screenshot matrix belongs to QA, separate from these mockups.
