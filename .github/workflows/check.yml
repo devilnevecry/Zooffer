@@ -47,11 +47,14 @@ jobs:
       - name: Validate local staging configuration
         run: |
           . scripts/env
+          mkdir -p .local
+          cp /etc/ssl/certs/ca-certificates.crt .local/build-ca.crt
+          echo 'CA_BUNDLE=./.local/build-ca.crt' >>.env
           docker compose --profile staging config -q
       - name: Build nonroot app
         run: |
           docker compose --profile staging build app 2>&1 | tee /tmp/build.log || {
-            grep -Ei 'error|failed|denied|not found' /tmp/build.log | tail -4 | cut -c 1-240 | while read -r line; do echo "::error::$line"; done
+            tail -8 /tmp/build.log | cut -c 1-240 | while read -r line; do echo "::error::$line"; done
             exit 1
           }
         shell: bash
