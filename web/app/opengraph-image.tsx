@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-export const alt = "Zooffer — животные находят своих людей";
+export const alt = "Zooffer — хорошо, когда свои рядом";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -11,60 +11,47 @@ export default function OpengraphImage() {
         width: "100%",
         height: "100%",
         display: "flex",
+        padding: 72,
+        background: "#244c3c",
+        color: "#f4f2dc",
         flexDirection: "column",
         justifyContent: "space-between",
-        padding: "72px",
-        background: "linear-gradient(135deg, #082f5c 0%, #0b64c9 60%, #5fb4ff 100%)",
-        color: "#ffffff",
         fontFamily: "sans-serif",
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", gap: 24 }}>
-        <div
-          style={{
-            width: 84,
-            height: 84,
-            borderRadius: 22,
-            background: "#ffffff",
-            color: "#0b64c9",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            fontSize: 58,
-            fontWeight: 800,
-          }}
-        >
-          Z
-        </div>
-        <div style={{ fontSize: 38, fontWeight: 700, letterSpacing: -1 }}>Zooffer</div>
+      <div style={{ display: "flex", alignItems: "center", gap: 22 }}>
+        <svg width="82" height="82" viewBox="0 0 64 64">
+          <rect width="64" height="64" rx="18" fill="#dce8b9" />
+          <path
+            d="M12 30V12Q12 8 16 11L27 20Q33 18 39 20L47 10Q50 7 52 12L55 29C57 45 45 55 31 55H26L15 60L17 49Q8 43 12 30Z"
+            fill="#244c3c"
+          />
+          <circle cx="25" cy="33" r="2.8" fill="#dce8b9" />
+          <circle cx="43" cy="33" r="2.8" fill="#dce8b9" />
+          <path
+            d="M30 41Q34 45 38 41"
+            fill="none"
+            stroke="#dce8b9"
+            strokeWidth="2.8"
+            strokeLinecap="round"
+          />
+        </svg>
+        <span style={{ fontSize: 52, fontWeight: 800, letterSpacing: -3 }}>zooffer.</span>
       </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            fontSize: 76,
-            fontWeight: 800,
-            lineHeight: 1.02,
-            letterSpacing: -2,
-          }}
-        >
-          <div>Животные находят</div>
-          <div>своих людей</div>
-        </div>
-        <div style={{ fontSize: 28, opacity: 0.86, maxWidth: 900 }}>
-          Бережный подбор, живые объявления и безопасная переписка внутри платформы.
-        </div>
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          fontSize: 90,
+          fontWeight: 800,
+          lineHeight: 1.04,
+          letterSpacing: -4,
+        }}
+      >
+        <span>Хорошо, когда</span>
+        <span style={{ color: "#dce8b9" }}>свои рядом.</span>
       </div>
-      <div style={{ display: "flex", gap: 14, fontSize: 22, opacity: 0.8 }}>
-        <span>Продажа</span>
-        <span>·</span>
-        <span>Вязка</span>
-        <span>·</span>
-        <span>Племенное разведение</span>
-        <span>·</span>
-        <span>Пристройство</span>
-      </div>
+      <div style={{ fontSize: 30 }}>Истории · потеряшки · полезные места · знакомства</div>
     </div>,
     size,
   );

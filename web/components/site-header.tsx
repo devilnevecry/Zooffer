@@ -14,9 +14,9 @@ import { initials } from "@/lib/format";
 import type { UnreadCount } from "@/lib/types";
 
 const mainLinks = [
+  { href: "/community", label: "Сообщество" },
   { href: "/discovery", label: "Подбор" },
   { href: "/search", label: "Поиск" },
-  { href: "/community", label: "Сообщество" },
   { href: "/market", label: "Маркет" },
   { href: "/partners", label: "Партнёрам" },
   { href: "/support", label: "Помощь" },

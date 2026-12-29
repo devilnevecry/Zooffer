@@ -26,7 +26,7 @@ const paths = [
   },
   {
     href: "/places",
-    title: "Места",
+    title: "Куда сходить",
     description: "Площадки и полезные места для питомцев",
     icon: PinIcon,
   },
@@ -46,7 +46,7 @@ const paths = [
   { href: "/events", title: "События", description: "Выставки, встречи и прогулки", icon: PinIcon },
   {
     href: "/stories",
-    title: "Истории",
+    title: "Истории питомцев",
     description: "Опыт владельцев животных",
     icon: DocumentIcon,
   },
@@ -62,7 +62,7 @@ export default function CommunityPage() {
         <div className="community-heading">
           <div>
             <span className="eyebrow">Zooffer · Сообщество</span>
-            <h1>Больше, чем знакомство.</h1>
+            <h1>Хорошо, когда свои рядом.</h1>
             <p className="lead">
               Питомец — часть всей вашей жизни. Найдите полезные места, следите за новостями и
               узнавайте о тех, кому нужна помощь.
@@ -74,7 +74,7 @@ export default function CommunityPage() {
         </div>
         <section className="community-block" aria-labelledby="community-destinations">
           <div className="community-block-heading">
-            <h2 id="community-destinations">Разделы</h2>
+            <h2 id="community-destinations">Что сегодня нужно?</h2>
           </div>
           <ul className="community-links">
             {paths.map(({ href, title, description, icon: Icon }) => (

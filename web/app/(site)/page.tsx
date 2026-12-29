@@ -2,11 +2,20 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { CategoryGrid } from "@/components/category-grid";
-import { FeaturedStack } from "@/components/featured-stack";
-import { ArrowIcon, CheckIcon, PawIcon, ShieldIcon, SparkIcon } from "@/components/icons";
+import { CompanionArt } from "@/components/companion-art";
+import {
+  ArrowIcon,
+  CheckIcon,
+  ChatIcon,
+  LostIcon,
+  PawIcon,
+  PinIcon,
+  ShieldIcon,
+  VetIcon,
+} from "@/components/icons";
 import { ListingCard } from "@/components/listing-card";
 import { Reveal } from "@/components/reveal";
-import { COMMERCIAL_LISTINGS_ENABLED, publicPurposeEnabled } from "@/lib/release-policy";
+import { publicPurposeEnabled } from "@/lib/release-policy";
 import { getHome } from "@/lib/data";
 
 export const metadata: Metadata = {
@@ -41,7 +50,6 @@ export default async function HomePage() {
     publicPurposeEnabled(item.purpose),
   );
   const categories = (home?.categories ?? []).filter((item) => publicPurposeEnabled(item.purpose));
-  const total = categories.reduce((sum, item) => sum + item.count, 0);
   const cards = featured.slice(0, 8);
   const structuredData = {
     "@context": "https://schema.org",
@@ -63,82 +71,99 @@ export default async function HomePage() {
           __html: JSON.stringify(structuredData).replace(/</g, "\\u003c"),
         }}
       />
-      <section className="hero">
-        <div className="container hero-grid">
-          <div className="hero-copy">
-            <span className="eyebrow">Zooffer · забота в каждом знакомстве</span>
-            <h1 className="display hero-title">
-              <span className="line">
-                <span>Найдите</span>
-              </span>
-              <span className="line">
-                <span>
-                  <em>того самого</em>
-                </span>
-              </span>
-              <span className="line">
-                <span>для себя или питомца</span>
-              </span>
-            </h1>
-            <p className="lead">
-              {COMMERCIAL_LISTINGS_ENABLED
-                ? "Осознанный подбор животных и знакомство с владельцами."
-                : "Помогите питомцу найти новый дом или найдите своего будущего друга."}{" "}
-              Переписка начинается внутри платформы.
-            </p>
-            <div className="btn-row">
-              <Link href="/discovery" className="btn btn-primary">
-                Начать подбор <ArrowIcon />
-              </Link>
-              <Link href="/account/listings/new" className="btn btn-secondary">
-                Разместить объявление
-              </Link>
-            </div>
-            <div className="hero-stats">
-              <span>
-                <strong>{total > 0 ? total.toLocaleString("ru-RU") : "Пристройство"}</strong>
-                {total > 0 ? "объявлений в подборе" : "поиск нового дома"}
-              </span>
-              <span>
-                <strong>Только взаимно</strong>
-                совпадения и контакты
-              </span>
-              <span>
-                <strong>Безопасно</strong>
-                переписка внутри платформы
-              </span>
-            </div>
+      <section className="home-intro container">
+        <div className="home-intro-copy">
+          <span className="intro-label">
+            <span /> Место для людей с питомцами
+          </span>
+          <h1>
+            Хорошо,
+            <br />
+            когда <em>свои</em>
+            <br />
+            рядом.
+          </h1>
+          <p>
+            Истории, полезные места, специалисты и добрые знакомства. Всё, что помогает заботиться о
+            питомце каждый день.
+          </p>
+          <div className="btn-row">
+            <Link href="/community" className="btn btn-primary">
+              Открыть сообщество <ArrowIcon />
+            </Link>
+            <Link href="/discovery" className="btn btn-secondary">
+              Найти питомца
+            </Link>
           </div>
-          <div className="hero-visual">
-            <div className="hero-visual-note">
-              <span className="chip chip-brand">
-                <SparkIcon width={13} height={13} /> Живая витрина
-              </span>
-              <p>Карточки можно листать — как в приложении.</p>
-            </div>
-            <FeaturedStack items={featured.slice(0, 6)} />
-          </div>
+          <Link className="intro-quiet-link" href="/account/listings/new">
+            Ищете животному дом? Разместите объявление <ArrowIcon width={15} height={15} />
+          </Link>
+        </div>
+        <div className="intro-art-wrap">
+          <CompanionArt />
+          <span className="intro-art-label">ДЛЯ ТЕХ, КТО ЛЮБИТ ЖИВОТНЫХ</span>
         </div>
       </section>
-
-      <section className="container community-home-entry">
-        <Link href="/community" className="community-destination">
-          <span className="community-destination-icon" aria-hidden="true">
-            <PawIcon width={25} height={25} />
-          </span>
+      <section className="container daily-section" aria-labelledby="daily-heading">
+        <header className="daily-heading">
           <div>
-            <h2>Жизнь с питомцем</h2>
-            <p>Потерянные животные, полезные места, услуги, истории и события</p>
+            <span className="intro-label">Знакомьтесь. Помогайте. Заботьтесь.</span>
+            <h2 id="daily-heading">Всё для своего хвостатого</h2>
           </div>
-          <ArrowIcon width={19} height={19} aria-hidden="true" />
-        </Link>
+          <Link href="/community" className="intro-quiet-link">
+            Все разделы <ArrowIcon width={18} height={18} />
+          </Link>
+        </header>
+        <div className="daily-grid">
+          {[
+            {
+              href: "/stories",
+              label: "Истории",
+              text: "Делитесь опытом и читайте других владельцев.",
+              Icon: ChatIcon,
+              tone: "sage",
+            },
+            {
+              href: "/lost",
+              label: "Потеряшки",
+              text: "Помогайте питомцам вернуться домой.",
+              Icon: LostIcon,
+              tone: "clay",
+            },
+            {
+              href: "/places",
+              label: "Места",
+              text: "Площадки и адреса, куда можно с питомцем.",
+              Icon: PinIcon,
+              tone: "cream",
+            },
+            {
+              href: "/services",
+              label: "Специалисты",
+              text: "Уход, здоровье, обучение и передержка.",
+              Icon: VetIcon,
+              tone: "forest",
+            },
+          ].map(({ href, label, text, Icon, tone }) => (
+            <Link className="daily-card" data-tone={tone} key={href} href={href}>
+              <span className="daily-icon">
+                <Icon width={28} height={28} />
+              </span>
+              <div>
+                <h3>{label}</h3>
+                <p>{text}</p>
+              </div>
+              <ArrowIcon className="daily-arrow" width={18} height={18} />
+            </Link>
+          ))}
+        </div>
       </section>
       <Reveal>
         <section className="section container" id="categories">
           <div className="section-head">
             <div>
-              <span className="eyebrow">Выберите сценарий</span>
-              <h2>Не просто объявления</h2>
+              <span className="eyebrow">Знакомства и пристройство</span>
+              <h2>Найдите друг друга</h2>
             </div>
             <p>
               У каждого животного своя история. Мы разделили сценарии, чтобы вы быстрее находили
@@ -153,8 +178,8 @@ export default async function HomePage() {
         <section className="section container" id="featured">
           <div className="section-head">
             <div>
-              <span className="eyebrow">Выбор редакции</span>
-              <h2>Те, кого уже заметили</h2>
+              <span className="eyebrow">Свежие объявления</span>
+              <h2>Кто ищет новый дом</h2>
             </div>
             <Link href="/search?sort=newest" className="btn btn-secondary btn-sm">
               Все объявления <ArrowIcon width={16} height={16} />
@@ -261,8 +286,8 @@ export default async function HomePage() {
             <span className="eyebrow eyebrow-light">Начните с одного шага</span>
             <h2>Хорошие встречи начинаются с внимания</h2>
             <p>
-              Создайте профиль, добавьте животное или просто посмотрите, кто ищет дом и пару прямо
-              сейчас. Это бесплатно.
+              Создайте профиль, добавьте животное или просто посмотрите, кто ищет дом прямо сейчас.
+              Это бесплатно.
             </p>
             <div className="btn-row">
               <Link href="/discovery" className="btn btn-primary">

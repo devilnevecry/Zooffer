@@ -20,7 +20,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#f3f6fa",
+  themeColor: "#f4f2eb",
 };
 
 export default function MiniAppLayout({ children }: { children: ReactNode }) {

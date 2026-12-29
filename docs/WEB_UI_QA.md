@@ -1,6 +1,10 @@
 # Pilot web user experience and QA
 
-Zooffer keeps its own blue identity, locally served Onest and Unbounded type, and original icons. These are screenshots of the actual production-built Next.js app using synthetic local API fixtures; the people, listings, prices and messages are test records, not launch inventory.
+Zooffer now uses its own warm forest, cream and clay neighbourhood identity, locally served Onest typography, a new original pet-shaped speech-bubble mark, and an original vector illustration. The home prioritises everyday community before matching or commerce. These are screenshots of the actual production-built Next.js app using synthetic local API fixtures; the people, listings, prices and messages are test records, not launch inventory.
+
+| Home desktop | Home mobile (dark) |
+| --- | --- |
+| ![Home desktop](assets/home.webp) | ![Home mobile dark](assets/pilot-ui/home-dark-390.webp) |
 
 | Web community directory                                     | Telegram onboarding                                                         |
 | ----------------------------------------------------------- | --------------------------------------------------------------------------- |

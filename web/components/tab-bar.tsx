@@ -5,12 +5,12 @@ import { usePathname } from "next/navigation";
 
 import { accountCompletionPath, needsAccountCompletion } from "@/lib/navigation";
 import { useAuth } from "./auth-provider";
-import { ChatIcon, HeartIcon, SearchIcon, SparkIcon, UserIcon } from "./icons";
+import { ChatIcon, PawIcon, SearchIcon, SparkIcon, UserIcon } from "./icons";
 
 const items = [
+  { href: "/community", label: "Сообщество", icon: PawIcon },
   { href: "/discovery", label: "Подбор", icon: SparkIcon },
   { href: "/search", label: "Поиск", icon: SearchIcon },
-  { href: "/account/favorites", label: "Избранное", icon: HeartIcon },
   { href: "/account/chats", label: "Чаты", icon: ChatIcon },
   { href: "/account", label: "Профиль", icon: UserIcon },
 ];

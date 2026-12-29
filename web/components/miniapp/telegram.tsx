@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
+import { BrandMark } from "../brand-mark";
 import { AccountCompletion } from "../account-completion";
 import { needsAccountCompletion } from "@/lib/navigation";
 import { useAuth } from "../auth-provider";
@@ -151,8 +152,8 @@ export function MiniAppRoot({ children }: { children: ReactNode }) {
       const onViewport = () => applyInsets(app);
       const onTheme = () => {
         applyInsets(app);
-        if (app.colorScheme === "dark") app.setHeaderColor?.("#111827");
-        else app.setHeaderColor?.("#f3f6fa");
+        if (app.colorScheme === "dark") app.setHeaderColor?.("#19251e");
+        else app.setHeaderColor?.("#f4f2eb");
       };
       app.onEvent("viewportChanged", onViewport);
       app.onEvent("themeChanged", onTheme);
@@ -500,7 +501,7 @@ function MiniAppChrome({ children }: { children: ReactNode }) {
       <header className="tg-topbar">
         <Link href="/tg" className="tg-brand" aria-label="Zooffer">
           <span className="tg-brand-mark" aria-hidden="true">
-            z
+            <BrandMark width="25" height="25" />
           </span>
           <span>zooffer</span>
           <span className="tg-brand-chip">mini</span>

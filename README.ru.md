@@ -1,96 +1,39 @@
+<p align="center"><img src="docs/assets/banner.svg" width="100%" alt="Zooffer — хорошо, когда свои рядом"></p>
+
 # Zooffer
 
-Zooffer — русскоязычная платформа для поиска животных, размещения объявлений, взаимных совпадений
-и личной переписки. Один бэкенд обслуживает сайт на Next.js, Telegram-бота и Telegram Mini App.
+**Хорошо, когда свои рядом.**
 
-Это локальная сборка: приложение реализовано и протестировано, а внешние интеграции, которым нужны
-ключи и доступы (живой Telegram-бот, реальные платежи, SMTP, продакшен-хостинг), перечислены в
-[docs/BLOCKERS.md](docs/BLOCKERS.md). Мы не выдаём непроверенное за работающее.
+Место для тех, кто любит животных. Полезные места, истории владельцев, потеряшки, специалисты, знакомства и поиск нового дома для питомцев. Сайт, Telegram Mini App и бот используют один аккаунт и общий бэкенд.
 
-## Стек
+[English](README.md) · [CI/CD](https://github.com/l0s33r/Zooffer/actions/workflows/ci.yml) · [Инструкция по установке](docs/DEPLOY.md)
 
-| Слой | Технологии |
-|---|---|
-| Бэкенд | Python 3.12, FastAPI, SQLAlchemy 2 (async), Alembic, PostgreSQL 16 |
-| Кэш и очередь | Redis 7 |
-| Сайт и Mini App | Next.js 16 App Router, React 19, TypeScript, обычный глобальный CSS |
-| Бот | aiogram 3, общие сервисы `zooffer` |
-| Тесты | pytest + httpx ASGI, отдельная тестовая база PostgreSQL |
+![Главная страница локальной сборки](docs/assets/home.webp)
 
-## Быстрый старт (Windows, локально)
+## Возможности
 
-1. Запустите PostgreSQL и Redis:
+- Сообщество: истории, вопросы, потеряшки, места, услуги, события, приюты и организации.
+- Анкеты животных, поиск и фильтры, подбор карточек, взаимные совпадения, избранное и личная переписка.
+- Каталог товаров и магазинов; реальные заказы и коммерческие объявления животных выключены по умолчанию до юридической и операционной проверки.
+- Подписки через Telegram Stars: проверка плательщика, цены в XTR, защита от дублей, сверка возвратов, ручное продление. Реальные платежи пока не запускались.
+- Админка с разграничением прав и MFA, модерация, жалобы, защищённое хранение медиа, экспорт и удаление данных.
 
-   ```powershell
-   docker compose -f compose.dev.yaml up -d
-   ```
+| Сообщество | Mini App |
+| --- | --- |
+| ![Сообщество](docs/assets/pilot-ui/community-desktop.webp) | ![Mini App](docs/assets/miniapp.webp) |
 
-2. Скопируйте `.env.example` в `.env` и задайте локальные секреты. `.env` не коммитится.
+Скриншоты сняты с настоящей собранной версии на синтетических данных. Это не реальные объявления или платежи. Полноценная социальная лента и карта прогулок с геопозицией не входят в текущую версию.
 
-3. Установите зависимости и примените миграции:
+## Запуск
 
-   ```powershell
-   .venv\Scripts\python -m pip install -e "backend[dev]"
-   $env:PYTHONPATH='backend'
-   .venv\Scripts\python -m alembic -c backend\alembic.ini upgrade head
-   ```
+Для локальной разработки: PostgreSQL и Redis через `docker compose -f compose.dev.yaml up -d`, затем миграции Alembic, FastAPI и Next.js. Пошаговые команды в [английском README](README.md) и [runbook](docs/RUNBOOK.md).
 
-4. Заполните демо-данные (необязательно):
+Для сервера рекомендуется единый Compose-стек на Linux с Caddy/TLS, приватными PostgreSQL/Redis, отдельными непривилегированными контейнерами, миграциями и резервным копированием. Следуйте [DEPLOY.md](docs/DEPLOY.md) и [LAUNCH_READINESS.md](docs/LAUNCH_READINESS.md). Нужны собственные токены, домен, юридические данные, проверка цен и реальная контролируемая проверка Telegram Stars. Не переносите демо-данные в production.
 
-   ```powershell
-   $env:PYTHONPATH='backend'
-   $env:ZOOFFER_DEMO_PASSWORD = '<your-local-dev-password>'
-   .venv\Scripts\python scripts\seed_dev.py
-   ```
+## Проверки
 
-   Пароль демо-аккаунтов задаётся локально через переменную окружения
-   `ZOOFFER_DEMO_PASSWORD` перед запуском сидера и в репозитории не хранится.
-   Фотографии — сгенерированные заглушки, а не реальная съёмка животных.
+Реальные транзакции PostgreSQL, конкурентные сценарии, тесты прав доступа, Chromium на синтетическом API, сборка контейнеров, проверка восстановления базы. [Результаты UI QA](docs/WEB_UI_QA.md) · [CI](https://github.com/l0s33r/Zooffer/actions/workflows/ci.yml) · [Модель угроз](docs/THREAT_MODEL.md).
 
-5. Запустите API и сайт в разных терминалах:
+Развёртывание и реальные внешние интеграции требуют проверки владельца. Известная зависимость обработки изображений описана в проверках безопасности; абсолютная защищённость не обещается.
 
-   ```powershell
-   $env:PYTHONPATH='backend'
-   .venv\Scripts\python -m uvicorn zooffer.main:app --host 127.0.0.1 --port 8000
-   ```
-
-   ```powershell
-   cd web
-   npm install
-   npm run dev
-   ```
-
-   Сайт: <http://localhost:3000>. Маршруты Mini App — в разделе `/tg`.
-
-## Проверка
-
-```powershell
-.\scripts\ci.ps1
-```
-
-Скрипт повторяет проверки CI: ruff, mypy, pytest на PostgreSQL, `tsc`, ESLint и production-сборку
-Next.js. Подробные результаты и известные ограничения — в [docs/TEST_REPORT.md](docs/TEST_REPORT.md)
-и [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
-
-## Приватность и безопасность
-
-- Сессии в HttpOnly-cookie, HMAC-хэши токенов, CSRF double-submit и проверка Origin.
-- Приватные данные вынесены в отдельную зашифрованную таблицу; публичные DTO — по allowlist.
-- Другие пользователи видят только имя, необязательную фамилию или «Владелец». Контакты,
-  внутренние идентификаторы, Telegram ID/username, фотографии и онлайн-статус не раскрываются.
-- Дневная квота свайпов едина для сайта, бота и Mini App и проверяется на сервере.
-
-Подробнее: [docs/PRIVACY_MODEL.md](docs/PRIVACY_MODEL.md),
-[docs/THREAT_MODEL.md](docs/THREAT_MODEL.md), [docs/SECURITY_REPORT.md](docs/SECURITY_REPORT.md).
-
-## Статус
-
-Локально проверено: доменная модель и API, сайт, интерфейс Mini App, логика бота с фейками,
-админка и модерация, жалобы, MFA, биллинг с фейковым провайдером. Заблокировано внешними доступами:
-живой Telegram, реальные платежи, доставка писем, продакшен-хостинг. Актуальная таблица статусов —
-в [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
-
-## Лицензия
-
-Проприетарный проект, все права защищены. См. [LICENSE](LICENSE). Юридические шаблоны находятся в
-[docs/legal](docs/legal) и требуют проверки квалифицированным юристом.
+Проприетарный проект. [LICENSE](LICENSE).
