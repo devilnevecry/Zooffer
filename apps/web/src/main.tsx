@@ -2,8 +2,10 @@ import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import {
   Dog,
   Settings as Gear,
+  Heart,
   LogOut,
   type LucideIcon,
+  Mail,
   MapPin,
   ShieldCheck,
   UserRound,
@@ -23,6 +25,8 @@ import {
 } from "react-router-dom";
 import { SignIn } from "./auth";
 import { api, cache, label, leave, loadSession, locale, type Model, t, take } from "./client";
+import { Conversation, Inbox, Vault } from "./conversations";
+import { Discovery } from "./introductions";
 import { PetForm, PetRoute, Pets } from "./profiles";
 import { Settings } from "./settings";
 import { Staff } from "./staff";
@@ -34,6 +38,8 @@ function Rail() {
   const { me, refData } = useApp();
   const action = useAction();
   const menu: [string, LucideIcon, string][] = [
+    ["/app/discover", Heart, t("Подбор", "Discover")],
+    ["/app/inbox", Mail, t("Сообщения", "Messages")],
     ["/app/pets", Dog, t("Питомцы", "Pets")],
     ["/app/settings", Gear, t("Настройки", "Settings")],
   ];
@@ -157,6 +163,10 @@ function App() {
     <Scope value={{ me, refData }}>
       <Routes>
         <Route element={<Rail />}>
+          <Route path="/app/discover" element={<Discovery />} />
+          <Route path="/app/inbox" element={<Inbox />} />
+          <Route path="/app/matches/:id" element={<Conversation />} />
+          <Route path="/app/vault" element={<Vault />} />
           <Route path="/app/pets" element={<Pets />} />
           <Route path="/app/pets/new" element={<PetForm />} />
           <Route path="/app/pets/:id" element={<PetRoute />} />

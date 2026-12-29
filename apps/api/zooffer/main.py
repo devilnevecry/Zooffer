@@ -9,7 +9,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse,
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import auth, base, content, media, pets, privacy, welfare
+from . import auth, base, content, matching, media, pets, privacy, trust, welfare
 from .config import DIST, ROOT, settings
 from .db import Database, checksums, first, installed, make_pool
 from .http import configure
@@ -38,7 +38,7 @@ app = FastAPI(
 configure(app)
 app.include_router(base.router, prefix="/api/v1")
 app.include_router(auth.router, prefix="/api/v1")
-for api in (content, media, pets, privacy, welfare):
+for api in (content, matching, media, pets, privacy, trust, welfare):
     app.include_router(api.router, prefix="/api/v1")
 templates = Jinja2Templates(directory=ROOT / "apps/api/templates")
 

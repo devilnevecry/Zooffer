@@ -41,6 +41,22 @@ def export(user: Current, db: Database, response: Response) -> Export:
     recent(user)
     args = (user.id,)
     records = {
+        "messages": rows(
+            db, "SELECT id,conversation,body,created_at FROM message WHERE sender=%s", args
+        ),
+        "votes": rows(
+            db,
+            "SELECT source,target,goal,liked,vote.created_at FROM vote JOIN publication ON source=id WHERE owner_id=%s",
+            args,
+        ),
+        "reports": rows(
+            db, "SELECT id,reason,kind,created_at,resolved_at FROM report WHERE reporter=%s", args
+        ),
+        "shares": rows(
+            db,
+            "SELECT s.id,s.media_id,s.expires FROM document_share s JOIN media m ON m.id=s.media_id WHERE m.owner_id=%s",
+            args,
+        ),
         "identities": [
             {
                 "provider": r["provider"],

@@ -92,3 +92,8 @@ def migrate() -> None:
 
 if __name__ == "__main__":
     migrate()
+
+
+def sql(*parts: LiteralString) -> LiteralString:
+    """Compose static query fragments. All external values go in separate psycopg bindings."""
+    return "".join(parts)

@@ -1,10 +1,11 @@
+import { useQuery } from "@tanstack/react-query";
 import { Download, Link2, LogOut, SunMoon, UserRound } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { SignIn } from "./auth";
-import { api, leave, locale, refresh, t, take } from "./client";
+import { api, formatDate, leave, locale, params, refresh, t, take } from "./client";
 import { initData } from "./telegram";
-import { Busy, Confirm, Title, useAction, useApp } from "./ui";
+import { Busy, Confirm, Remote, Title, useAction, useApp } from "./ui";
 
 export function Settings() {
   const { me, refData } = useApp();
@@ -17,6 +18,15 @@ export function Settings() {
   return (
     <>
       <Title>{t("Настройки", "Settings")}</Title>
+      <BlockList />
+      <Link className="button" to="/app/vault">
+        {t("Личные файлы", "Private files")}
+      </Link>
+      {me.role !== "owner" && (
+        <Link className="button" to="/staff">
+          {t("Управление", "Staff")}
+        </Link>
+      )}
       <section className="panel stack">
         <h2 className="row">
           <UserRound />
@@ -161,5 +171,45 @@ export function Settings() {
         />
       </section>
     </>
+  );
+}
+
+function BlockList() {
+  const action = useAction();
+  const query = useQuery({ queryKey: ["blocks"], queryFn: () => take(api.GET("/api/v1/blocks")) });
+  return (
+    <details className="panel">
+      <summary>
+        {t("Заблокированные", "Blocked owners")} · {query.data?.length ?? 0}
+      </summary>
+      <Remote query={query}>
+        {(list) =>
+          list.length ? (
+            list.map((b, i) => (
+              <div key={b.id} className="row between">
+                <small>
+                  {i + 1} · {formatDate(b.created_at)}
+                </small>
+                <button
+                  type="button"
+                  disabled={action.busy}
+                  onClick={() =>
+                    void action.run(async () => {
+                      await take(api.DELETE("/api/v1/blocks/{item}", params(b.id)));
+                      refresh("blocks", "discovery");
+                    })
+                  }
+                >
+                  {t("Разблокировать", "Unblock")}
+                </button>
+              </div>
+            ))
+          ) : (
+            <p>{t("Список пуст", "No blocks")}</p>
+          )
+        }
+      </Remote>
+      {action.feedback}
+    </details>
   );
 }

@@ -408,10 +408,16 @@ def step_up(body: Otp, request: Request, user: Current, db: Database) -> Session
         raise HTTPException(403, "mfa_not_enrolled")
     totp = pyotp.TOTP(vault().decrypt(row["mfa"]).decode())
     counter = int(time.time()) // totp.interval
-    if counter <= row["last_otp"] or not hmac.compare_digest(totp.generate_otp(counter), body.code):
+    # Accept the previous interval for clock skew, never an already used counter.
+    matched = [
+        step
+        for step in (counter, counter - 1)
+        if hmac.compare_digest(totp.generate_otp(step), body.code)
+    ]
+    if not matched or matched[0] <= row["last_otp"]:
         audit(db, user, "mfa.denied", user.id, "invalid")
         return problem("invalid_code", 403)
-    db.execute("UPDATE account SET last_otp=%s WHERE id=%s", (counter, user.id))
+    db.execute("UPDATE account SET last_otp=%s WHERE id=%s", (matched[0], user.id))
     db.execute("UPDATE web_session SET mfa_at=now() WHERE digest=%s", (session_digest(request),))
     audit(db, user, "mfa.accepted", user.id, "step_up")
     return current_session(request, db)

@@ -294,7 +294,10 @@ export function Staff() {
       {!me.step_up ? (
         <MFA />
       ) : me.role === "moderator" ? (
-        <Moderation />
+        <>
+          <Cases />
+          <Moderation />
+        </>
       ) : me.role === "reviewer" ? (
         <Proofs />
       ) : me.role === "admin" ? (
@@ -302,6 +305,77 @@ export function Staff() {
       ) : (
         <p>{t("Нет доступных очередей", "No available queues")}</p>
       )}
+    </>
+  );
+}
+
+function CaseForm({ item }: { item: Model<"Case"> }) {
+  const action = useAction();
+  return (
+    <form
+      className="panel stack"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const form = new FormData(e.currentTarget);
+        void action.run(async () => {
+          await take(
+            api.POST("/api/v1/staff/reports/{item}/resolve", {
+              ...params(item.id),
+              body: {
+                outcome: form.get("outcome") as Model<"Resolution">["outcome"],
+                decision: String(form.get("decision")),
+              },
+            }),
+          );
+          refresh("cases", "queue");
+        });
+      }}
+    >
+      <h3>{item.reason}</h3>
+      <small>
+        {formatDate(item.created_at)} ·{" "}
+        {item.kind === "message" ? t("Сообщение", "Message") : kindName(item.kind)}
+      </small>
+      <p className="body-text">{item.excerpt}</p>
+      <label>
+        {t("Действие по жалобе", "Report action")}
+        <select required defaultValue="" name="outcome">
+          <option value="">{t("Выберите", "Choose")}</option>
+          <option value="dismiss">{t("Отклонить жалобу", "Dismiss")}</option>
+          <option value="hide">
+            {t("Скрыть публикацию или закрыть разговор", "Hide item or close chat")}
+          </option>
+          <option value="suspend">{t("Приостановить доступ владельца", "Suspend owner access")}</option>
+        </select>
+      </label>
+      <label>
+        {t("Основание решения", "Resolution reason")}
+        <input name="decision" minLength={3} maxLength={240} required />
+      </label>
+      {action.feedback}
+      <Busy busy={action.busy}>{t("Закрыть жалобу", "Resolve report")}</Busy>
+    </form>
+  );
+}
+function Cases() {
+  const items = useQuery({
+    queryKey: ["cases"],
+    queryFn: () => take(api.GET("/api/v1/staff/reports")),
+    refetchInterval: 20000,
+  });
+  return (
+    <>
+      <h2>{t("Жалобы", "Reports")}</h2>
+      <Remote query={items}>
+        {(list) =>
+          list.length ? (
+            list.map((item) => <CaseForm key={item.id} item={item} />)
+          ) : (
+            <p>{t("Открытых жалоб нет", "No open reports")}</p>
+          )
+        }
+      </Remote>
+      <h2>{t("Публикации", "Submissions")}</h2>
     </>
   );
 }

@@ -66,10 +66,23 @@ def server() -> Iterator[None]:
 def db() -> Iterator[Conn]:
     require_test()
     with psycopg.connect(DSN, row_factory=dict_row, autocommit=True) as conn:
-        conn.execute(
-            "TRUNCATE account,rate_bucket,telegram_replay,email_challenge,staff_audit CASCADE"
-        )
+        reset(conn)
         yield conn
+
+
+def reset(conn: Conn) -> None:
+    require_test()
+    if conn.info.dbname != "zooffer_test":
+        raise RuntimeError("not a QA database")
+    conn.execute(
+        "TRUNCATE account,rate_bucket,telegram_replay,email_challenge,staff_audit,welfare_policy CASCADE"
+    )
+
+
+if __name__ == "__main__":
+    require_test()
+    with psycopg.connect(DSN, row_factory=dict_row, autocommit=True) as connection:
+        reset(connection)
 
 
 @pytest.fixture

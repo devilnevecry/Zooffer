@@ -74,3 +74,20 @@ export async function createPet(page: Page, name: string) {
   await page.getByRole("button", { name: "Сохранить анкету" }).click();
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
 }
+
+export async function staffPage(page: Page, role = "moderator", evidence = false) {
+  const { execFileSync } = await import("node:child_process");
+  const uid = randomInt(100000, 900000000);
+  await register(page, uid);
+  const { user } = await (await page.request.get("/api/v1/session")).json();
+  const code = execFileSync("scripts/run", ["test", "-m", "qa.step_up", user.id, role], {
+    encoding: "utf8",
+  });
+  await page.goto(`/app/onboarding?next=/staff#${signedLaunch(uid)}`);
+  await page.getByRole("button", { name: "Войти через Telegram" }).click();
+  await expect(page.getByLabel("Код из приложения")).toBeVisible();
+  if (evidence) await capture(page, "staff-mfa");
+  await page.getByLabel("Код из приложения").fill(code);
+  await page.getByRole("button", { name: "Подтвердить" }).click();
+  await expect(page.getByLabel("Код из приложения")).toHaveCount(0);
+}
