@@ -1,109 +1,73 @@
-<p align="center">
-  <img src="docs/assets/banner.svg" width="100%" alt="Zooffer — good to have your people nearby">
-</p>
+<p align="center"><img src="web/public/logo.svg" width="92" alt="Zooffer original logo"></p>
 
-<p align="center">
-  <a href="https://github.com/l0s33r/Zooffer/actions/workflows/ci.yml"><img src="https://github.com/l0s33r/Zooffer/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-proprietary-244c3c" alt="Proprietary license"></a>
-  <a href="README.ru.md">Русский</a>
-</p>
+# Zooffer / v2
 
-# Zooffer
+**У каждого свой хвост.**
 
-**Good to have your people nearby.**
+[![CI](https://github.com/l0s33r/Zooffer/actions/workflows/ci.yml/badge.svg)](https://github.com/l0s33r/Zooffer/actions/workflows/ci.yml)
+[Русский](README.ru.md) · [Deployment](docs/DEPLOY.md) · [QA](docs/QA.md) · [Launch checklist](docs/LAUNCH.md)
 
-A Russian-language neighbourhood for people who love animals. Meet other owners, explore useful places and services, share stories, help lost pets and find homes for animals. The website, Telegram Mini App and bot use one FastAPI service and one account.
+A completely new responsible pet matchmaking and neighbourhood platform. Built from a blank codebase rather than patched on top of the previous architecture. The prior tested version is preserved on [v1-archive](https://github.com/l0s33r/Zooffer/tree/v1-archive).
 
-![Zooffer landing page — local fixture](docs/assets/home.webp)
+![New Zooffer homepage](docs/assets/home-1440.webp)
 
-> Launch candidate, not a live marketplace. Screenshots are from the built application against synthetic local data. No real pets, payment records or user profiles appear in them.
+## Product
 
-## What's inside
-
-| Everyday life | Finding a home |
+| Matchmaking | Community |
 | --- | --- |
-| Community directories: stories, questions, lost animals, events, places and services | Animal profiles, moderated listings, location and breed filters, discovery cards |
-| Shelter and organisation pages, partner catalogues and shop/product browsing | Mutual-interest matches, explicit inquiries, private chat, saved listings |
-| Moderated content submission and reporting | Publication consent, re-review, blocking, account data export and deletion |
+| Profile and private photo, compatibility filters, owner-declared welfare checklist, mutual interest, private chat, report and block. | Stories, posts, questions, reactions, bookmarks, comments, city/breed groups and group chat. |
+| ![Desktop match view, synthetic data](docs/assets/discovery-1440.webp) | Lost-pet reports and private sightings, services, events, shelters, places, catalogues, coarse-area expiring walk meetups. |
 
-The pilot protects free access to core community and adoption features. Animal commercial listings and market orders are deliberately **disabled by default** pending operator approval and legal review. Live walks/map position sharing and a full social feed are not part of this release.
-
-| Community | Search |
+| Mobile | Custom error screen |
 | --- | --- |
-| ![Community screen](docs/assets/pilot-ui/community-desktop.webp) | ![Search with synthetic listing](docs/assets/search.webp) |
-| Listing | Telegram Mini App |
-| ![Listing details](docs/assets/listing.webp) | ![Telegram Mini App](docs/assets/miniapp.webp) |
+| ![Mobile match view, synthetic data](docs/assets/discovery-390.webp) | ![Custom 404](docs/assets/404-390.webp) |
 
-## Payments and operations
+Screenshots use local synthetic test records. No claim of live users, successful breeding, full competitor parity or veterinary verification.
 
-- Telegram Stars adapter: server-approved integer XTR prices, payer binding, signed webhook, idempotent fulfillment, uncertain refund reconciliation and staff review. Manual renewal; no claim of automatic recurring billing.
-- Local fake checkout for development/test only; no live payment or Telegram delivery in CI.
-- Staff RBAC, step-up TOTP, verified-session checks, rate limits, exact permissions, moderated publication, private media access and protected PostgreSQL/Redis.
-- Single-host Docker Compose deployment with non-root services, TLS via Caddy, migrations, readiness probes, backup and restore runbook.
+## Monetization and release gates
 
-| Admin payments | Mobile community |
-| --- | --- |
-| ![Synthetic admin payment records](docs/assets/admin-payments.webp) | ![Mobile dark directory](docs/assets/pilot-ui/services-dark-390.webp) |
+Optional 30-day Telegram Stars support tier: public support badge and expanded saved discovery presets (free 2, Plus 10); no auto-renewal. Price approved explicitly by the operator. Payment state is authoritative on the server, with validated payer and expected XTR, replay and refund reconciliation.
+
+Production signup and matchmaking are opt-in until the operator has approved legal, welfare and moderation policies; email auth is development-only pending verified email recovery. Telegram is the production sign-in path. Animal transactions, real marketplace order payments and precise live tracking are **not enabled**. A free local community and optional digital benefits do not replace veterinary decisions.
 
 ## Architecture
 
-```mermaid
-flowchart LR
-  W[Next.js website] --> A[FastAPI services]
-  M[Telegram Mini App] --> A
-  B[aiogram bot] --> A
-  A --> P[(PostgreSQL 16)]
-  A --> R[(Redis 7)]
-  A --> F[Protected media]
-  B -. verified webhook .-> T[Telegram Bot API]
-```
+- React, Vite and TypeScript, custom original marks/illustrations and responsive web & Telegram Mini App.
+- FastAPI, SQLAlchemy 2, PostgreSQL, versioned empty-database bootstrap; test-only SQLite. No old schema reused.
+- Telegram bot and signed authentication, shared API and Stars adapter.
+- Caddy TLS/security headers, non-root application containers, isolated PostgreSQL, backup and disposable restore.
+- Independent local QA on PostgreSQL: 32/32 tests, no skips; full build and responsive local fixture browser smoke. [Current QA evidence](docs/QA.md), [CI](https://github.com/l0s33r/Zooffer/actions/workflows/ci.yml).
+- One tracked, time-limited upstream Pillow advisory; review required, no absolute security claim.
 
-| Layer | Stack |
-| --- | --- |
-| Backend | Python 3.12, FastAPI, SQLAlchemy 2, Alembic |
-| Database / cache | PostgreSQL, Redis |
-| Web / Mini App | Next.js 16 App Router, React, TypeScript |
-| Bot | aiogram 3 |
-| Tests / delivery | pytest, HTTPX, real PostgreSQL, Chromium fixture journeys, Docker Compose, GitHub Actions |
+## Start locally
 
-## Run locally
-
-Start PostgreSQL and Redis: `docker compose -f compose.dev.yaml up -d`. Copy `.env.example` to `.env` and set independent local secrets privately. See [local setup and operations](docs/RUNBOOK.md), [QA instructions](docs/WEB_UI_QA.md), and [browser test commands](web/tests/README.md).
+Install Python 3.12, Node 24 and PostgreSQL. Create an isolated dev database. Set a local DATABASE_URL and APP_ORIGIN; do not reuse live credentials. See [deployment documentation](docs/DEPLOY.md).
 
 ```bash
+cd backend
 python -m venv .venv
 source .venv/bin/activate
-pip install -e "backend[dev]"
-export PYTHONPATH=backend
-alembic -c backend/alembic.ini upgrade head
-uvicorn zooffer.main:app --host 127.0.0.1 --port 8000
+pip install -r requirements.txt -r requirements-dev.txt
+export APP_ENV=test
+export DATABASE_URL='postgresql+psycopg://zooffer:dev-only@localhost:5432/zooffer_test'
+export APP_ORIGIN=http://localhost:5173
+python -m app.migrate
+uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-In a second terminal:
+In a second terminal, `cd web && npm ci && npm run dev`.
 
-```bash
-cd web
-npm ci --legacy-peer-deps
-npm run dev
-```
+## Deploy
 
-Website: http://localhost:3000 · Mini App: http://localhost:3000/tg.
-For Windows, activate the virtual environment with `.venv\Scripts\Activate.ps1` and set environment variables with PowerShell `$env:PYTHONPATH='backend'`. Demo seeding is optional and development-only; never seed fictitious listings in production.
+The recommended single-server installation is documented in [docs/DEPLOY.md](docs/DEPLOY.md). Do not copy sample secrets into production. Start with Stars disabled and no public users until the release checklist is satisfied.
 
-## Deploy and verify
 
-1. Read [deployment](docs/DEPLOY.md) and [launch readiness](docs/LAUNCH_READINESS.md).
-2. Configure DNS, TLS, independent secrets, owner Telegram credentials, storage and email.
-3. Stage the single-host Compose stack; verify migrations, database readiness, backup and restore.
-4. Approve real prices, legal documents, support and moderation capacity; perform a controlled Stars purchase/refund before enabling paid features.
-5. Keep pilot commerce disabled until the documented gates are met.
 
-The verified product flows include real PostgreSQL transactions, concurrency and authorization tests, browser journeys with fixtures, and non-root container readiness/restore. See [CI checks](https://github.com/l0s33r/Zooffer/actions/workflows/ci.yml) and [QA evidence](docs/WEB_UI_QA.md). Provider credentials and real device/host acceptance remain owner-dependent. A reviewed upstream Python image-processing advisory remains tracked; the project does not claim zero security risk.
+## Documentation
 
-## Further reading
+[Product](docs/PRODUCT.md) · [Community API](docs/COMMUNITY.md) · [Billing and Telegram](docs/BILLING.md) · [Core architecture](backend/CORE.md) · [Security](docs/SECURITY.md) · [Acceptance](docs/ACCEPTANCE.md) · [Telegram launch draft](docs/TELEGRAM-LAUNCH.ru.md) · [Legal draft](docs/legal/TERMS-DRAFT.ru.md) · [Privacy draft](docs/legal/PRIVACY-DRAFT.ru.md).
 
-[Architecture](docs/ARCHITECTURE.md) · [Threat model](docs/THREAT_MODEL.md) · [Privacy](docs/PRIVACY_MODEL.md) · [Payments](docs/PAYMENTS.md) · [Telegram](docs/TELEGRAM.md) · [Runbook](docs/RUNBOOK.md) · [Security policy](SECURITY.md) · [Changelog](CHANGELOG.md)
+[Original logo](web/public/logo.svg) · [Telegram avatar](docs/assets/telegram-avatar.png).
 
-Brand assets: [light](docs/assets/logo.svg) · [dark](docs/assets/logo-dark.svg) · [app icon](docs/assets/logo-icon.svg) · [Telegram avatar](docs/assets/telegram-avatar.png).
 
-Proprietary software. See [LICENSE](LICENSE).
+Proprietary software. [LICENSE](LICENSE).

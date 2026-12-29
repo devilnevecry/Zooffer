@@ -1,121 +1,43 @@
-# Recommended production deployment
+# Single-server deployment
 
-Use the single-host Compose stack for the launch pilot. A dedicated Linux server avoids relying
-on a home PC remaining online. No server is purchased or deployed by this repository.
-A separate older split-host PC/VPS topology is retained for operators who already use it;
-that option requires explicit private tunnel/firewall configuration and is not the recommended pilot.
+Use a supported Linux host with Docker Engine and Compose v2, DNS under the operator's control, TCP 80/443 (optional UDP 443), SSH limited by firewall, disk capacity for database/media and independent backups. Do not expose PostgreSQL or the API service port. Do not deploy before [launch gates](LAUNCH.md) are met.
 
-```text
-Internet -> Caddy :80/:443 (TLS)
-             ├── /api/* and /media/* -> FastAPI (non-root)
-             ├── /telegram/webhook   -> Telegram bot (non-root)
-             └── /                    -> Next.js
-                   ├── PostgreSQL (private network)
-                   ├── Redis (private network)
-                   └── media volume
-```
-
-## Prerequisites
-
-- Linux server with Docker Engine and Compose v2, DNS domain controlled by the owner.
-- A Telegram bot created by the owner using BotFather, actual token kept in a secret store.
-- Private firewall (SSH limited as appropriate, only public TCP 80/443 and optional UDP 443).
-- Sufficient disk for database, media, build cache and encrypted backups.
-- Completed legal/operator details and launch checklist in [LAUNCH_READINESS.md](LAUNCH_READINESS.md).
-
-## Configure
+## Configuration
 
 ```sh
-git clone https://github.com/l0s33r/Zooffer.git
-cd Zooffer
-cp infra/single-host.env.example infra/.env
-chmod 600 infra/.env
-# Edit privately, never paste secrets into a commit or issue.
-python -c 'import secrets; print(secrets.token_urlsafe(48))'
+./scripts/init-env.sh YOUR_DOMAIN operator@YOUR_DOMAIN
+# Edit .env privately. Do not commit.
+docker compose config --quiet
+./scripts/deploy.sh
 ```
 
-Generate independent URL-safe values for POSTGRES_PASSWORD, REDIS_PASSWORD, SESSION_SECRET,
-SECRET_PEPPER, METRICS_TOKEN, TELEGRAM_WEBHOOK_SECRET. Preserve SECRET_PEPPER securely:
-it encrypts private data and cannot simply be regenerated after a restore.
+The helper generates a random hex database password and webhook secret. Keep the password restricted to URL-safe hex if constructing the DSN from Compose. Do not paste secrets into issues, terminal recordings or support chats. .env retains mode 0600. Take off-host encrypted backups; container volumes are not backups.
 
-Fill real domain, ACME contact, bot token/username and optional channel. Keep
-`TELEGRAM_STARS_ENABLED=false`, `ENABLE_ANIMAL_COMMERCIAL_LISTINGS=false` and
-`ENABLE_MARKET_ORDERS=false`. Use the actual checked-out Git SHA as IMAGE_TAG.
-Never expose PostgreSQL/Redis or the backend/bot application port to the internet.
+The backend and migration service share an isolated private database network and an edge network; only Caddy exposes ports. Caddy edge IP 172.29.241.2 is the only proxy address trusted by Uvicorn. If it overlaps with a host network, change **both** Compose edge subnet/address and Uvicorn's trusted proxy argument consistently. Do not set trust to '*'.
 
-The Caddy service uses a fixed trusted proxy address 172.29.240.2 on an isolated edge
-network; backend trusts only that peer for forwarded client IP. If this subnet collides
-with an existing local network, change both the edge subnet and FORWARDED_ALLOW_IPS
-consistently. Never set trusted proxies to "*".
+Verify TLS, `/api/healthz` and `/api/readyz` on the actual deployment. DNS/ACME, network, hostname, resource limits and actual Telegram device must be tested by the operator. Do not seed synthetic users in production.
 
-## Stage before launch
+## Pilot activation
+
+Production email authentication is intentionally unavailable pending verified email recovery. New Telegram account registration and breeding matchmaking are separately **disabled by default**. In a private staging deployment set `PUBLIC_SIGNUPS_ENABLED=true` to provision the owner, then close public registrations again until terms and privacy documents are approved. Set `BREEDING_MATCH_ENABLED=true` only after responsible-breeding and veterinary/moderation policies have been checked. Existing users can still sign in while new registration is paused. All free safety functions stay separate from paid features.
+
+## Staff onboarding
+
+Register the real owner normally; retrieve their numeric account ID from their own account. Generate a unique Base32 TOTP secret offline (do not paste it into chats or CLI arguments). Store it in the authenticated local `.env` as a single-quoted JSON map, e.g. `ADMIN_TOTP_SECRETS='{"1":"BASE32_PLACEHOLDER"}'` with the actual independently generated value. Recreate the backend after changing environment configuration.
 
 ```sh
-docker compose -f infra/compose.prod.yaml --env-file infra/.env config --quiet
-docker compose -f infra/compose.prod.yaml --env-file infra/.env up -d --build db redis migrate backend
-docker compose -f infra/compose.prod.yaml --env-file infra/.env ps
-docker compose -f infra/compose.prod.yaml --env-file infra/.env logs --tail=100 migrate backend
+docker compose run --rm --no-deps migrate python -m app.bootstrap_admin --user-id OWNER_NUMERIC_ID
+docker compose up -d backend
 ```
 
-The one-shot migration service applies Alembic then idempotently seeds dictionaries and
-unapproved price placeholders. It creates no demo users/listings. The backend waits for successful
-migration; healthy readiness checks require Postgres and Redis. Test-mode CI runs this path
-without real bot calls. Do not run a demo seed in production.
+The staff member must enroll the same secret in a trusted authenticator and verify a fresh TOTP session before accessing admin controls. Do not grant admin to a test account. Do not share secrets or grant staff permissions without operator approval.
 
-Once actual domain and owner credentials are configured, start the remaining services:
+## Updates and rollback
 
-```sh
-docker compose -f infra/compose.prod.yaml --env-file infra/.env up -d --build
-curl -fsS https://YOUR-DOMAIN/api/healthz
-curl -fsS https://YOUR-DOMAIN/api/readyz
-```
+1. Record the deployed Git commit and image tags. Keep a known-good image and backup off-host.
+2. Put the service in maintenance; `./scripts/backup.sh` briefly stops the backend to capture consistent PG+media data. Backups contain private data; encrypt them before moving.
+3. Verify the backup using `./scripts/restore-check.sh /path/to/trusted-backup.tar.gz`. It creates a disposable network-isolated PostgreSQL container and restores into it; it cannot overwrite production.
+4. Build/run the new release. Verify readiness, login and all principal flows.
+5. For rollback, use the previous tested backend/web code and images **only if schema compatibility is established**. Otherwise stop and restore the verified database+media snapshot to a separate environment, validate and cut over. Never blindly downgrade schema or restore into a running production DB.
 
-Caddy obtains TLS for your DNS domain. Bots run webhook mode; only authentic secret-header
-updates reach the Telegram route, with critical payment deliveries acknowledged after processing.
-Start/configure the live bot only on your own approved deployment.
-
-## Owner onboarding
-
-BotFather: set the website login domain and Mini App URL `https://YOUR-DOMAIN/tg`.
-Send /start and explicitly accept the versioned rules/privacy and adult declaration.
-The website and Mini App share the same account. Create the first staff administrator using
-a one-time bootstrap secret set privately in the environment, then remove the secret:
-
-```sh
-docker compose -f infra/compose.prod.yaml --env-file infra/.env run --rm backend \
-  python scripts/bootstrap_admin.py --telegram-id YOUR_NUMERIC_ID
-```
-
-Enable TOTP in settings; admin routes require a freshly verified MFA session, not simply an
-enrolled factor or Telegram login. Never grant staff access to a third party just for testing.
-
-## Approve commercial prices
-
-After the owner approves pricing and legal/refund/support requirements, set actual integer XTR
-prices explicitly. This action is not part of a regular deploy:
-
-```sh
-docker compose -f infra/compose.prod.yaml --env-file infra/.env run --rm backend \
-  python scripts/seed_prod.py --approve-prices --stars-plus OWNER_APPROVED_XTR \
-  --stars-premium OWNER_APPROVED_HIGHER_XTR
-```
-
-Only after staging verification set TELEGRAM_STARS_ENABLED=true and recreate backend/bot.
-Use an owner-operated authorized Telegram test purchase/refund; this repository never initiates
-a real payment in automated tests. Verify one charge, one entitlement, correct cancellation
-and refund with admin reconciliation. Keep crypto/card paths disabled in Telegram.
-Do not claim recurring automatic billing; renewal is manual.
-
-## Backup, update, rollback
-
-See [RUNBOOK.md](RUNBOOK.md). Before an update create a verified encrypted DB+media backup
-and retain the previous image tag. Use a maintenance window. Do not blindly downgrade schema or
-restore over an active production database.
-
-## Existing split-host deployment
-
-`infra/compose.prod.pc.yaml` + `infra/compose.prod.vps.yaml` are retained. A private tunnel
-must route API and webhook; bind host ports only to trusted tunnel/firewall scope and explicitly
-set TRUSTED_PROXY_IPS to the trusted proxy address, never "*". Polling is allowed for local
-development/nonmonetized testing only; production Stars requires webhook mode. Keep the same
-public HTTPS domain and private secret controls. Use single-host deployment for a new installation.
+Do not remove volumes with `docker compose down -v` on production. On an isolated test installation only this is acceptable.

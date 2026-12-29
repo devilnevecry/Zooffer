@@ -1,47 +1,66 @@
 {
-	email {$ZOOFER_EMAIL}
+	email {$ACME_EMAIL}
+	admin off
 }
-
-{$ZOOFER_DOMAIN} {
-    encode zstd gzip
-
-    header {
-        Strict-Transport-Security "max-age=31536000;"
-        X-Content-Type-Options "nosniff"
-        Referrer-Policy "strict-origin-when-cross-origin"
-        # Telegram Web opens Mini Apps inside an iframe on web.telegram.org.
-        # frame-ancestors allows only Telegram and the site itself; do not add
-        # X-Frame-Options: DENY here or the Mini App will not load in Telegram Web.
-        Content-Security-Policy "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org"
-        -Server
-        -X-Powered-By
-    }
-
-    # Prevent public metrics scraping and reject oversized bodies before forwarding.
-    @metrics path /metrics /api/metrics
-    respond @metrics 404
-    request_body {
-        max_size 12MB
-    }
-
-    # API, media and Telegram webhook may be colocated or behind a private tunnel.
-    handle /api/* {
-        reverse_proxy {$ZOOFER_BACKEND_UPSTREAM}
-    }
-
-    handle /media/* {
-        reverse_proxy {$ZOOFER_BACKEND_UPSTREAM}
-    }
-
-    handle /telegram/webhook {
-        request_body {
-            max_size 1MB
-        }
-        reverse_proxy {$ZOOFER_BOT_UPSTREAM}
-    }
-
-    # Everything else is the Next.js site running on this VPS.
-    handle {
-        reverse_proxy {$ZOOFER_WEB_UPSTREAM}
-    }
+{$DOMAIN} {
+	encode zstd gzip
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=(self)"
+		# Telegram Mini Apps can be embedded by Telegram; do not blanket DENY.
+		Content-Security-Policy "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org"
+	}
+	root * /srv
+	@backend path /api /api/* /media /media/*
+	handle @backend {
+		request_body {
+			max_size 12MB
+		}
+		reverse_proxy backend:8000 {
+			transport http {
+				dial_timeout 5s
+				response_header_timeout 30s
+			}
+		}
+	}
+	# App data is private; avoid indexing app/auth routes and stale placeholder legal drafts.
+	@app path /app /app/* /login /register /tg /terms /privacy /support
+	handle @app {
+		header X-Robots-Tag "noindex, nofollow"
+		rewrite /index.html
+		file_server
+	}
+	handle /robots.txt {
+		header Content-Type "text/plain; charset=utf-8"
+		respond <<ROBOTS
+User-agent: *
+Disallow: /app/
+Disallow: /api/
+Disallow: /login
+Disallow: /register
+Sitemap: https://{$DOMAIN}/sitemap.xml
+ROBOTS
+	}
+	handle /sitemap.xml {
+		header Content-Type "application/xml; charset=utf-8"
+		respond "<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"><url><loc>https://{$DOMAIN}/</loc></url></urlset>"
+	}
+	handle / {
+		rewrite /index.html
+		file_server
+	}
+	handle {
+		try_files {path} =404
+		file_server
+	}
+	handle_errors 404 {
+		header X-Robots-Tag "noindex, nofollow"
+		rewrite /index.html
+		file_server {
+			status 404
+		}
+	}
 }

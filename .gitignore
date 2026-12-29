@@ -1,71 +1,17 @@
-# Secrets / local configuration
 .env
 .env.*
 !.env.example
-*.pem
-*.key
-secrets/
-
-# Legacy reference material — never part of this repository
-legacy/
-
-# Python
-__pycache__/
-*.py[cod]
-.venv/
-venv/
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-.coverage
-.coverage.*
-htmlcov/
-dist/
-build/
-*.egg-info/
-
-# Node / Next.js
-node_modules/
-.next/
-out/
-.turbo/
-*.tsbuildinfo
-npm-debug.log*
-web/public/uploads/
-
-# Runtime data
-data/
-uploads/
+**/.venv/
+**/node_modules/
+**/dist/
+**/__pycache__/
+**/.pytest_cache/
+**/.mypy_cache/
+**/*.pyc
+**/*.sqlite*
+**/*.db
+backups/
 media/
-*.sqlite3
-*.db
-logs/
-*.log
-
-# OS / editors
-.DS_Store
-Thumbs.db
-.idea/
-.vscode/
-*.swp
-
-# Local run logs
-.run/
-
-# Local agent-tooling working state
-.kilo/plans/
-
-# Tooling artefacts
-playwright-report/
-test-results/
-coverage/
-.trivy/
-gitleaks-report.json
-
-# AI / agent instruction files — hide from public repo (project made by me, not by AI)
-ZOOFFER_MASTER_PROMPT.md
-**/AGENTS.md
-CLAUDE.md
-.cursor/
-*prompt*.md
-**/*prompt*.md
+web/assets/
+web/test-results/
+web/playwright-report/
