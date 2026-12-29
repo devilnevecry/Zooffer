@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from psycopg import IntegrityError
 from starlette.middleware.base import RequestResponseEndpoint
 
-from . import auth, pets, pairs
+from . import auth, pets, pairs, community, staff
 from .db import DB, migrate, pool
 
 origin = os.environ["ORIGIN"]
@@ -99,5 +99,5 @@ def readiness(c: DB) -> dict[str, bool]:
     return {"ready": True}
 
 
-for module in (auth, pets, pairs):
+for module in (auth, pets, pairs, community, staff):
     app.include_router(module.router, prefix="/api/v1")
