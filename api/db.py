@@ -2,9 +2,10 @@ import os
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Annotated, Any
+
 from fastapi import Depends, HTTPException
-from psycopg.rows import dict_row
 from psycopg import Connection
+from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
 Row = dict[str, Any]

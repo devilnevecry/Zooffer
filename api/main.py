@@ -1,12 +1,16 @@
-import os, time
+import os
+import time
 from collections import defaultdict, deque
-from contextlib import asynccontextmanager
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from starlette.middleware.base import RequestResponseEndpoint
 from psycopg import IntegrityError
+from starlette.middleware.base import RequestResponseEndpoint
+
+from . import auth, pets
 from .db import DB, migrate, pool
 
 origin = os.environ["ORIGIN"]
@@ -36,7 +40,7 @@ async def security(request: Request, call_next: RequestResponseEndpoint) -> Resp
             or request.headers.get("x-zooffer") != "1"
         ):
             return JSONResponse({"detail": "origin"}, 403)
-        length = request.headers.get("content-length", "")
+        length = request.headers.get("content-length", "0" if request.method=="DELETE" else "")
         if not length.isdecimal() or int(length) > (
             4_000_000 if path.endswith("/media") else 32000
         ):
@@ -91,3 +95,7 @@ def health() -> dict[str, bool]:
 def readiness(c: DB) -> dict[str, bool]:
     c.execute("select id from accounts limit 0")
     return {"ready": True}
+
+
+for module in (auth, pets):
+    app.include_router(module.router, prefix="/api/v1")

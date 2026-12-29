@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+. scripts/env
+docker compose up -d --wait db
+docker compose exec -T db psql -U zooffer -Atc "select 1 from pg_database where datname='zooffer_test'" | grep -qx 1 || docker compose exec -T db createdb -U zooffer zooffer_test
+export DATABASE_URL="${DATABASE_URL%/*}/zooffer_test" MODE=test ORIGIN=http://127.0.0.1:8100
+exec .venv/bin/python -m pytest "$@"
