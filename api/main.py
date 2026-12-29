@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from psycopg import IntegrityError
 from starlette.middleware.base import RequestResponseEndpoint
 
-from . import auth, pets
+from . import auth, pets, pairs
 from .db import DB, migrate, pool
 
 origin = os.environ["ORIGIN"]
@@ -40,7 +40,9 @@ async def security(request: Request, call_next: RequestResponseEndpoint) -> Resp
             or request.headers.get("x-zooffer") != "1"
         ):
             return JSONResponse({"detail": "origin"}, 403)
-        length = request.headers.get("content-length", "0" if request.method=="DELETE" else "")
+        length = request.headers.get(
+            "content-length", "0" if request.method == "DELETE" else ""
+        )
         if not length.isdecimal() or int(length) > (
             4_000_000 if path.endswith("/media") else 32000
         ):
@@ -97,5 +99,5 @@ def readiness(c: DB) -> dict[str, bool]:
     return {"ready": True}
 
 
-for module in (auth, pets):
+for module in (auth, pets, pairs):
     app.include_router(module.router, prefix="/api/v1")
