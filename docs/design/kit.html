@@ -1,0 +1,8 @@
+<!doctype html><html lang=ru><meta charset=utf-8><title>Zooffer · UI kit</title><link rel=stylesheet href="../../web/src/kit.css">
+<body style="display:flex">
+<template><article class=stack style="flex:1;padding:32px;background:var(--canvas);color:var(--ink)">
+<h1>Zooffer · Морской</h1><div class=row><button>Сохранить</button><button class=soft>Отмена</button><button class=danger>Удалить</button><button disabled>Загрузка…</button></div>
+<nav class=tabs><button aria-pressed=true>Рядом</button><button>Подписки</button><button>Вопросы</button></nav>
+<section class="panel stack"><h2>Анкета питомца</h2><p>Дата рождения видна только вам.</p><label>Кличка<input placeholder="Как зовут питомца?"></label><label>Вид<select><option>Собака</option><option>Кошка</option></select></label><label><input type=checkbox>Участвовать в подборе для дружбы</label>
+<div role=alert>Проверьте дату рождения</div></section><div class=status>Анкета отправлена на проверку</div></article></template>
+<script>for(const theme of ['light','dark']){let el=document.querySelector('template').content.firstElementChild.cloneNode(true);el.dataset.theme=theme;document.body.append(el)}</script></body></html>
