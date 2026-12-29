@@ -113,3 +113,20 @@ def test_area_and_capacity(people, db):
     path = "requests/" + ids[0] + "?state=accepted"
     assert x.post(path).status_code == 404 and a.post(path).status_code == 200
     assert b.get("requests").json()[0]["state"] == "accepted"
+
+
+def test_booking_race(people):
+    a, b, x, m = people
+    service = publish(a, m, "service")
+    body = {
+        "body": "slot request",
+        "slot": (datetime.now(UTC) + timedelta(days=2))
+        .replace(second=0, microsecond=0)
+        .isoformat(),
+    }
+    ids = [s.put(f"entries/{service}/request", json=body).json()["id"] for s in (b, x)]
+    with ThreadPoolExecutor(2) as pool:
+        assert sorted(
+            pool.map(lambda i: a.post(f"requests/{i}?state=accepted").status_code, ids)
+        ) == [200, 409]
+    assert [r["state"] for r in a.get("requests").json()].count("accepted") == 1

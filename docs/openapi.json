@@ -1006,6 +1006,67 @@
         }
       }
     },
+    "/api/v1/blocks": {
+      "get": {
+        "summary": "Blocks",
+        "operationId": "blocks_api_v1_blocks_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "type": "array",
+                  "title": "Response Blocks Api V1 Blocks Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blocks/{record}": {
+      "delete": {
+        "summary": "Unblock",
+        "operationId": "unblock_api_v1_blocks__record__delete",
+        "parameters": [
+          {
+            "name": "record",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Record"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/entries": {
       "post": {
         "summary": "Create",
@@ -1389,7 +1450,7 @@
               "schema": {
                 "anyOf": [
                   {
-                    "$ref": "#/components/schemas/Text"
+                    "$ref": "#/components/schemas/Interaction"
                   },
                   {
                     "type": "null"
@@ -2061,6 +2122,34 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "Interaction": {
+        "properties": {
+          "body": {
+            "type": "string",
+            "maxLength": 1800,
+            "minLength": 2,
+            "title": "Body"
+          },
+          "slot": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slot"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "body"
+        ],
+        "title": "Interaction"
       },
       "Link": {
         "properties": {

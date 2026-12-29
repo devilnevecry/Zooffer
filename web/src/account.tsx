@@ -16,6 +16,7 @@ import {
   action,
   api,
   breeds,
+  date,
   id,
   labels,
   local,
@@ -358,7 +359,11 @@ export function Pets() {
               <br />
               <small>
                 {breeds[p.breed]} ·{" "}
-                {p.reviewed ? t("Проверено", "Reviewed") : labels.pending}
+                {p.reviewed
+                  ? t("Проверено", "Reviewed")
+                  : p.rejected
+                    ? labels.rejected
+                    : labels.pending}
               </small>
             </span>
             <ChevronRight />
@@ -529,11 +534,85 @@ export function Discover() {
     </>
   );
 }
+function Blocks() {
+  const { data, waiting } =
+    useData<{ id: string; created: string }[]>("blocks");
+  return (
+    <details>
+      <summary>{t("Заблокированные", "Blocked owners")}</summary>
+      {!data ? (
+        waiting
+      ) : data.length === 0 ? (
+        <p>{t("Блокировок нет", "No blocked owners")}</p>
+      ) : (
+        data.map((b) => (
+          <div className="row" key={b.id}>
+            <small>
+              {date(b.created)} · {b.id.slice(0, 6)}
+            </small>
+            <button
+              className="soft"
+              onClick={() => action(() => api("blocks/" + b.id, "DELETE"))}
+            >
+              {t("Снять блокировку", "Unblock")}
+            </button>
+          </div>
+        ))
+      )}
+    </details>
+  );
+}
+function Billing() {
+  const { data, waiting } = useData<
+    {
+      id: string;
+      amount: number;
+      currency: string;
+      created: string;
+      cancelled: string | null;
+      checked: string | null;
+      paid: boolean;
+      refunded: boolean;
+    }[]
+  >("billing");
+  if (!data) return waiting;
+  return (
+    <>
+      {data.map((i) => (
+        <div className="stack" key={i.id}>
+          <strong>
+            {i.amount} {i.currency} · {date(i.created)}
+          </strong>
+          <span>
+            {i.refunded
+              ? t("Возврат", "Refunded")
+              : i.paid
+                ? t("Оплачено", "Paid")
+                : i.cancelled
+                  ? labels.cancelled
+                  : labels.open}
+          </span>
+          {!i.cancelled && !i.checked && !i.paid && !i.refunded && (
+            <button
+              className="soft"
+              onClick={() =>
+                action(() => api("billing/invoice/" + i.id, "DELETE"))
+              }
+            >
+              {t("Отменить счёт", "Cancel invoice")}
+            </button>
+          )}
+        </div>
+      ))}
+    </>
+  );
+}
 export function Settings({ user }: { user: User }) {
   if (path === "plus")
     return (
       <section className="panel stack">
         <h2>Zooffer Plus</h2>
+        <Billing />
         <p>
           {t(
             "Продажи закрыты. Автопродления и списаний нет. Для вопросов об отмене или возврате оставьте обращение.",
@@ -568,6 +647,7 @@ export function Settings({ user }: { user: User }) {
           )}
         </label>
       </Form>
+      <Blocks />
       {telegram && !user.linked && (
         <button
           onClick={() =>

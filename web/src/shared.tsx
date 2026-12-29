@@ -21,6 +21,7 @@ export const save = t("Сохранить", "Save"),
 export type Pet = components["schemas"]["Pet"] & {
   id: string;
   reviewed: boolean;
+  rejected: boolean;
   files: Record<string, { id: string; state: string }> | null;
 };
 export type Entry = components["schemas"]["Entry"] & {

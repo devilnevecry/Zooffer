@@ -57,3 +57,14 @@ def test_welfare(owner, db, monkeypatch):
     assert vote() == 200
     db.execute("update media set expires=now()")
     assert vote() == 404
+
+
+def test_unblock_scope(owner):
+    a, b = owner("alpha"), owner("bravo")
+    pet = b.post("pets", json=PET).json()["id"]
+    assert a.post("block/" + pet).status_code == 200
+    item = a.get("blocks").json()[0]
+    assert "target" not in item
+    assert b.delete("blocks/" + item["id"]).status_code == 404
+    assert a.delete("blocks/" + item["id"]).status_code == 200
+    assert not a.get("blocks").json()

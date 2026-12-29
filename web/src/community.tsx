@@ -253,33 +253,58 @@ function EntryCard({
             </a>
           )}
           {!e.mine &&
-            ["service", "shelter", "lost", "catalog"].includes(e.kind) && (
-              <button
-                onClick={() => {
-                  const body = prompt(
-                    t(
-                      "Сообщение владельцу без адреса и телефона",
-                      "Message owner without address or phone",
-                    ),
-                  );
-                  if (body)
-                    action(
-                      () =>
-                        api(
-                          route +
-                            (e.kind === "lost" ? "/sighting" : "/request"),
-                          "PUT",
-                          { body },
-                        ),
-                      "/app/inbox",
-                    );
-                }}
-              >
-                {e.kind === "lost"
-                  ? t("Я видел питомца", "Report sighting")
-                  : t("Оставить заявку", "Send request")}
-              </button>
-            )}
+            ["service", "shelter", "lost", "catalog"].includes(e.kind) &&
+            (e.actions.some((k) => k === "request" || k === "sighting") ? (
+              <a className="btn soft" href="/app/inbox">
+                {t("К сообщениям", "Open inbox")}
+              </a>
+            ) : (
+              <details>
+                <summary>
+                  {e.kind === "lost"
+                    ? t("Я видел питомца", "Report sighting")
+                    : t("Оставить заявку", "Send request")}
+                </summary>
+                <Form
+                  label={send}
+                  next="/app/inbox"
+                  submit={(f) =>
+                    api(
+                      route + (e.kind === "lost" ? "/sighting" : "/request"),
+                      "PUT",
+                      {
+                        body: f.get("body"),
+                        slot: f.get("slot")
+                          ? new Date(String(f.get("slot"))).toISOString()
+                          : null,
+                      },
+                    )
+                  }
+                >
+                  <label>
+                    {t(
+                      "Личное сообщение без адреса и телефона",
+                      "Private note without address or phone",
+                    )}
+                    <textarea
+                      name="body"
+                      minLength={2}
+                      maxLength={1800}
+                      required
+                    />
+                  </label>
+                  {e.kind === "service" && (
+                    <label>
+                      {t(
+                        "Желаемое время (необязательно)",
+                        "Preferred time (optional)",
+                      )}
+                      <input type="datetime-local" name="slot" />
+                    </label>
+                  )}
+                </Form>
+              </details>
+            ))}
         </div>
       )}
       {e.mine ? (
@@ -488,6 +513,7 @@ export function Community({ user }: { user: User }) {
 }
 type Room = { id: string; name: string; target: string };
 type RequestItem = {
+  slot: string | null;
   id: string;
   body: string;
   title: string;
@@ -578,6 +604,7 @@ export function Inbox() {
             {labels[r.kind]} · {labels[r.state]}
           </small>
           <strong>{r.title}</strong>
+          {r.slot && <p>{date(r.slot)}</p>}
           <p>{r.body}</p>
           {r.kind === "request" && (
             <div className="row">

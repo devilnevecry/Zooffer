@@ -224,7 +224,10 @@ def block(target: UUID, c: DB, u: User) -> None:
         "select id from pets where owner in (%s,%s) order by id for update",
         (uid, other),
     ).fetchall()
-    c.execute("insert into blocks values(%s,%s) on conflict do nothing", (uid, other))
+    c.execute(
+        "insert into blocks(owner,target) values(%s,%s) on conflict do nothing",
+        (uid, other),
+    )
     c.execute(
         "update matches set closed=now() from pets p,pets t where p.id=a and t.id=b and blocked(p.owner,t.owner) and %s in (p.owner,t.owner) and closed is null",
         (uid,),
@@ -232,4 +235,21 @@ def block(target: UUID, c: DB, u: User) -> None:
     c.execute(
         "delete from votes using pets p,pets t where p.id=src and t.id=dst and blocked(p.owner,t.owner) and %s in (p.owner,t.owner)",
         (uid,),
+    )
+
+
+@router.get("/blocks")
+def blocks(c: DB, u: User) -> list[Row]:
+    return c.execute(
+        "select id,created from blocks where owner=%s order by created desc", (u["id"],)
+    ).fetchall()
+
+
+@router.delete("/blocks/{record}")
+def unblock(record: UUID, c: DB, u: User) -> None:
+    require(
+        c.execute(
+            "delete from blocks where owner=%s and id=%s returning id",
+            (u["id"], record),
+        ).fetchone()
     )

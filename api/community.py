@@ -191,9 +191,13 @@ def delete(eid: UUID, c: DB, u: User) -> None:
 Action = Literal["react", "join", "request", "sighting", "follow"]
 
 
+class Interaction(Text):
+    slot: datetime | None = Field(default=None, strict=False)
+
+
 @router.put("/entries/{eid}/{action}")
 def interact(
-    eid: UUID, action: Action, c: DB, u: User, data: Text | None = None
+    eid: UUID, action: Action, c: DB, u: User, data: Interaction | None = None
 ) -> Row:
     uid = u["id"]
     e = entry(c, uid, eid)
@@ -208,6 +212,16 @@ def interact(
         raise HTTPException(403, "scope")
     if action in ("request", "sighting") and not data:
         raise HTTPException(422, "body")
+    slot = data.slot if data else None
+    if slot and (
+        action != "request"
+        or e["kind"] != "service"
+        or not slot.tzinfo
+        or slot <= datetime.now(UTC)
+        or slot.second
+        or slot.microsecond
+    ):
+        raise HTTPException(422, "date")
     prev = c.execute(
         "select id from interactions where owner=%s and entry=%s and kind=%s",
         (uid, eid, action),
@@ -230,14 +244,16 @@ def interact(
         raise HTTPException(409, "full")
     return require(
         c.execute(
-            "insert into interactions(entry,owner,kind,body) values(%s,%s,%s,%s) returning id",
-            (eid, uid, action, data.body if data else None),
+            "insert into interactions(entry,owner,kind,body,slot) values(%s,%s,%s,%s,%s) returning id",
+            (eid, uid, action, data.body if data else None, slot),
         ).fetchone()
     )
 
 
 @router.delete("/entries/{eid}/{action}")
 def leave(eid: UUID, action: Action, c: DB, u: User) -> None:
+    if action == "request":
+        raise HTTPException(403, "scope")
     c.execute(
         "delete from interactions where entry=%s and owner=%s and kind=%s",
         (eid, u["id"], action),
@@ -247,7 +263,7 @@ def leave(eid: UUID, action: Action, c: DB, u: User) -> None:
 @router.get("/requests")
 def requests(c: DB, u: User) -> list[Row]:
     return c.execute(
-        """select i.id,i.kind,i.entry,i.body,i.state,i.created,i.owner=%s as mine,e.body as title
+        """select i.id,i.slot,i.kind,i.entry,i.body,i.state,i.created,i.owner=%s as mine,e.body as title
  from interactions i join entries e on e.id=i.entry where %s in (i.owner,e.owner) and not blocked(i.owner,e.owner)
  and i.kind in ('request','sighting') and visible(e,%s) and e.state='approved' order by i.created desc limit 50""",
         (u["id"], u["id"], u["id"]),
@@ -263,12 +279,12 @@ def transition(
 ) -> None:
     require(
         c.execute(
-            """update interactions i set state=%s from entries e where e.id=i.entry and i.id=%s and i.kind='request'
+            """update interactions i set state=%s from entries e where e.id=i.entry and i.id=%s and i.kind='request' and (%s<>'accepted' or i.slot is null or i.slot>now())
  and not blocked(i.owner,e.owner) and e.state='approved' and
  ((i.owner=%s and %s='cancelled' and i.state in ('open','accepted')) or
  (e.owner=%s and ((i.state='open' and %s in ('accepted','declined')) or (i.state='accepted' and %s='done'))))
  returning i.id""",
-            (state, rid, u["id"], state, u["id"], state, state),
+            (state, rid, state, u["id"], state, u["id"], state, state),
         ).fetchone()
     )
 
