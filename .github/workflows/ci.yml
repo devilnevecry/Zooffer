@@ -122,7 +122,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: npm ci && npm run build
-      - run: python -m pip install playwright==1.51.0 && python -m playwright install --with-deps chromium
+      - run: python -m pip install playwright==1.66.1 && python -m playwright install --with-deps chromium
       - name: Browser smoke against synthetic API
         run: |
           npm run preview -- --host 127.0.0.1 --port 4173 > /tmp/zooffer-web-preview.log 2>&1 &
@@ -131,7 +131,7 @@ jobs:
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
           python tests/smoke.py
       - if: failure()
-        run: cat /tmp/zooffer-web-preview.log
+        run: cat /tmp/zooffer-web-preview.log || true
 
   integrated-browser:
     runs-on: ubuntu-latest
