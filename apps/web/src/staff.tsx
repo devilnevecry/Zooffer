@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { CheckCheck, ShieldCheck } from "lucide-react";
 import { api, formatDate, type Model, params, refresh, setSession, t, take } from "./client";
+import { CredentialChecks, categoryName } from "./directory";
 import { Busy, Empty, Remote, Title, useAction, useApp } from "./ui";
 
 function MFA() {
@@ -55,6 +56,8 @@ export function kindName(kind: string) {
     shelter: t("Приют", "Shelter"),
     product: t("Товар", "Product"),
     review: t("Отзыв", "Review"),
+    request: t("Заявка", "Request"),
+    sighting: t("Наблюдение", "Sighting"),
   };
   return names[kind] ?? kind;
 }
@@ -86,6 +89,13 @@ function Review({ item }: { item: Model<"ReviewCard"> }) {
       </small>
       {item.title && <h3>{item.title}</h3>}
       <p className="body-text">{item.body}</p>
+      {item.organization && (
+        <>
+          <small>{item.category && categoryName(item.category as Model<"ListingCategory">)}</small>
+          <strong>{item.organization}</strong>
+          <p>{item.details}</p>
+        </>
+      )}
       {item.media_id && (
         <img
           src={`/api/v1/staff/queue/${item.id}/image`}
@@ -231,6 +241,7 @@ function Admin() {
   const action = useAction();
   return (
     <>
+      <CredentialChecks />
       <div className="panel stack">
         <h2>{t("Версии правил", "Rule versions")}</h2>
         <Remote query={rules}>

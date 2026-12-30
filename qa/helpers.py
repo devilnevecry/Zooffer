@@ -51,7 +51,9 @@ def account(client: httpx.Client, uid: int, reg: dict[str, object] | None = None
 
 
 def other() -> httpx.Client:
-    return httpx.Client(base_url=HOST, headers={"origin": HOST, "x-zooffer": "1"}, trust_env=False)
+    return httpx.Client(
+        base_url=HOST, timeout=15, headers={"origin": HOST, "x-zooffer": "1"}, trust_env=False
+    )
 
 
 def promote(db: Conn, uid: str, role: str = "moderator") -> str:

@@ -88,6 +88,6 @@ if __name__ == "__main__":
 @pytest.fixture
 def client(server: None, db: Conn) -> Iterator[httpx.Client]:
     with httpx.Client(
-        base_url=URL, headers={"origin": URL, "x-zooffer": "1"}, trust_env=False
+        base_url=URL, timeout=15, headers={"origin": URL, "x-zooffer": "1"}, trust_env=False
     ) as api:
         yield api

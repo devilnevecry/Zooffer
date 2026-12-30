@@ -11,6 +11,7 @@ from pydantic import BaseModel
 
 from .auth import Current, audit, require_staff
 from .base import Ok
+from .config import settings
 from .content import missing
 from .db import Database, first, one, rows
 from .security import consume, vault
@@ -126,8 +127,11 @@ def review_photo(item: UUID, user: Current, db: Database) -> Response:
     result = first(
         db,
         """SELECT m.sealed FROM publication p JOIN media m ON p.media_id=m.id
-         WHERE p.id=%s AND p.owner_id<>%s AND p.state='pending' AND m.purpose='photo'""",
-        (item, user.id),
+         WHERE p.id=%s AND p.owner_id<>%s AND p.state='pending' AND m.purpose='photo'
+         AND (p.kind<>'product' OR %s)
+         AND (p.kind NOT IN ('service','product','shelter') OR EXISTS (
+           SELECT 1 FROM listing l WHERE l.id=p.id AND l.verified_until>now() AND l.revoked_at IS NULL AND l.verified_by<>%s))""",
+        (item, user.id, settings().catalog, user.id),
     )
     if not result:
         missing()

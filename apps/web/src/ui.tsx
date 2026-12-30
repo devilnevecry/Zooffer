@@ -171,6 +171,7 @@ export function Badge({ state }: { state: string }) {
     revoked: t("Отозвано", "Withdrawn"),
     accepted: t("Подтверждено", "Accepted"),
     cancelled: t("Отменено", "Cancelled"),
+    performed: t("Ждёт подтверждения", "Awaiting confirmation"),
     completed: t("Выполнено", "Completed"),
     requested: t("Отправлено", "Requested"),
     declined: t("Отклонено", "Declined"),

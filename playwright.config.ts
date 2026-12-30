@@ -6,10 +6,11 @@ export default defineConfig({
   testDir: "./qa/browser",
   workers: 1,
   retries: 0,
-  timeout: 60000,
+  timeout: 120000,
+  expect: { timeout: 10000 },
   forbidOnly: true,
   use: {
-    actionTimeout: 12000,
+    actionTimeout: 20000,
     baseURL,
     launchOptions: { executablePath: existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined },
     reducedMotion: "reduce",

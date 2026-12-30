@@ -1,7 +1,7 @@
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useEffect, useRef, useState } from "react";
-import { label, type Model, t } from "./client";
+import { label, t } from "./client";
 import { useApp } from "./ui";
 
 export default function DistrictMap({
@@ -9,7 +9,7 @@ export default function DistrictMap({
   select,
   attribution,
 }: {
-  items: Model<"LocalCard">[];
+  items: { district: string }[];
   select: (id: string) => void;
   attribution: string | null;
 }) {

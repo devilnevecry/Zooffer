@@ -62,7 +62,7 @@ export function DistrictField({ initial }: { initial?: string }) {
     </label>
   );
 }
-function AreaFilter({ value, change }: { value: string; change: (v: string) => void }) {
+export function AreaFilter({ value, change }: { value: string; change: (v: string) => void }) {
   const areas = useAreas();
   const [info, show] = useState("");
   const [busy, set] = useState(false);
@@ -145,7 +145,13 @@ function AreaFilter({ value, change }: { value: string; change: (v: string) => v
     </>
   );
 }
-function MapPanel({ items, select }: { items: Card[]; select: (v: string) => void }) {
+export function MapPanel({
+  items,
+  select,
+}: {
+  items: { district: string }[];
+  select: (v: string) => void;
+}) {
   const query = useQuery({ queryKey: ["source"], queryFn: () => take(api.GET("/api/v1/map/source")) });
   const [active, set] = useState(false);
   return (
@@ -292,6 +298,12 @@ export function LocalList({ mode }: { mode: "map" | "walk" | "lost" }) {
         <Plus />
         {create}
       </Link>
+      {mode === "map" && (
+        <div className="row between">
+          <Link to="/app/services?map=1">{t("Услуги на карте", "Map of services")}</Link>
+          <Link to="/app/shelters?map=1">{t("Приюты на карте", "Shelter map")}</Link>
+        </div>
+      )}
       <section className="panel stack tight">
         {mode === "map" && (
           <label>

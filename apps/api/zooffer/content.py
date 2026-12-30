@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from .auth import Current, Member, audit, require_staff
 from .base import Input, Ok
+from .config import settings
 from .db import Conn, Database, Row, first, one, rows
 from .security import digest
 
@@ -146,6 +147,10 @@ class ReviewCard(BaseModel):
     revision: int
     updated_at: datetime
 
+    organization: str | None = None
+    details: str | None = None
+    category: str | None = None
+
 
 class Decision(Input):
     revision: int = Field(gt=0)
@@ -160,9 +165,12 @@ def queue(user: Current, db: Database) -> list[ReviewCard]:
         ReviewCard(**r)
         for r in rows(
             db,
-            """SELECT * FROM publication WHERE state='pending'
-        AND owner_id<>%s ORDER BY updated_at,id LIMIT 50""",
-            (user.id,),
+            """SELECT p.*,l.organization,l.details,l.category FROM publication p LEFT JOIN listing l ON l.id=p.id
+        JOIN account a ON a.id=p.owner_id WHERE p.state='pending' AND NOT a.suspended
+        AND p.owner_id<>%s AND (p.kind<>'product' OR %s)
+        AND (p.kind NOT IN ('product','shelter','service') OR (l.verified_until>now() AND l.revoked_at IS NULL AND l.verified_by<>%s))
+        ORDER BY p.updated_at,p.id LIMIT 50""",
+            (user.id, settings().catalog, user.id),
         )
     ]
 
@@ -174,6 +182,15 @@ def review(item: UUID, body: Decision, user: Current, db: Database) -> Ok:
         db, "SELECT * FROM publication WHERE id=%s AND owner_id<>%s FOR UPDATE", (item, user.id)
     )
     if not record:
+        missing()
+    if record["kind"] in ("service", "shelter", "product") and (
+        (record["kind"] == "product" and not settings().catalog)
+        or not first(
+            db,
+            "SELECT id FROM listing WHERE id=%s AND verified_until>now() AND revoked_at IS NULL AND verified_by<>%s FOR UPDATE",
+            (item, user.id),
+        )
+    ):
         missing()
     state = "published" if body.approved else "rejected"
     if record["revision"] != body.revision:

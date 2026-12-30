@@ -1,11 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   Bell,
+  Building2,
   Check,
   ChevronRight,
   Copy,
   Footprints,
   Heart,
+  HeartHandshake,
   MessageSquare,
   MessagesSquare,
   NotebookPen,
@@ -70,6 +72,14 @@ export function Home() {
         <Link to="/app/walks">
           <Footprints />
           {t("Прогулки", "Walks")}
+        </Link>
+        <Link to="/app/services">
+          <Building2 />
+          {t("Услуги", "Services")}
+        </Link>
+        <Link to="/app/shelters">
+          <HeartHandshake />
+          {t("Приюты", "Shelters")}
         </Link>
         <Link to="/app/groups">
           <UsersRound />
@@ -186,7 +196,16 @@ export function SafetyTools({ submit }: { submit: (action: Model<"Concern">) => 
             void action.run(async () => {
               await submit({ action: "block", reason: "" });
               refreshSocial();
-              refresh("matches", "discovery", "blocks", "local", "directory");
+              refresh(
+                "matches",
+                "discovery",
+                "blocks",
+                "local",
+                "directory",
+                "requests",
+                "reviews",
+                "sightings",
+              );
               navigate("/app/feed", { replace: true });
             })
           }

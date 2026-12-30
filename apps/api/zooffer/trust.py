@@ -177,7 +177,12 @@ def resolve(item: UUID, body: Resolution, user: Current, db: Database) -> Ok:
             raise HTTPException(409, "conflict")
         db.execute("DELETE FROM web_session WHERE account_id=%s", (r["subject"],))
     elif body.outcome == "hide":
-        if r["kind"] == "sighting":
+        if r["kind"] == "request":
+            db.execute(
+                "UPDATE service_request SET state='cancelled',updated_at=now() WHERE id=%s AND state NOT IN ('cancelled','completed','declined')",
+                (r["target"],),
+            )
+        elif r["kind"] == "sighting":
             db.execute(
                 "DELETE FROM sighting WHERE id=%s AND witness=%s", (r["target"], r["subject"])
             )

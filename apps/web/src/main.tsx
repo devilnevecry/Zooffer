@@ -26,11 +26,13 @@ import {
 import { SignIn } from "./auth";
 import { api, cache, label, leave, loadSession, locale, type Model, t, take } from "./client";
 import { Conversation, Inbox, Vault } from "./conversations";
+import { Application, Directory, ListingDetail, paths } from "./directory";
 import { Home, Notifications, PostForm, PostRoute } from "./feed";
 import { Group, Groups, NewGroup } from "./groups";
 import { Discovery } from "./introductions";
 import { LocalCreate, LocalDetail, LocalList } from "./local";
 import { PetForm, PetRoute, Pets } from "./profiles";
+import { RequestDetail, Requests } from "./requests";
 import { Settings } from "./settings";
 import { Staff } from "./staff";
 import { connectTelegram } from "./telegram";
@@ -186,6 +188,15 @@ function App() {
           <Route path="/app/groups" element={<Groups />} />
           <Route path="/app/groups/new" element={<NewGroup />} />
           <Route path="/app/groups/:id" element={<Group />} />
+          <Route path="/app/requests" element={<Requests />} />
+          <Route path="/app/requests/:id" element={<RequestDetail />} />
+          {(Object.keys(paths) as Model<"ListingKind">[]).map((kind) => (
+            <Route key={kind} path={paths[kind]}>
+              <Route index element={<Directory key={kind} kind={kind} />} />
+              <Route path="new" element={<Application key={kind} kind={kind} />} />
+              <Route path=":id" element={<ListingDetail />} />
+            </Route>
+          ))}
           <Route path="/app/map" element={<LocalList mode="map" />} />
           <Route path="/app/lost" element={<LocalList mode="lost" />} />
           <Route path="/app/walks" element={<LocalList mode="walk" />} />

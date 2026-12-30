@@ -15,6 +15,16 @@ export function Inbox() {
   return (
     <>
       <Title>{t("Сообщения", "Messages")}</Title>
+      <div className="row between">
+        <Link to="/app/requests">
+          {t("Заявки", "Requests")}
+          <ChevronRight />
+        </Link>
+        <Link to="/app/groups">
+          {t("Группы", "Groups")}
+          <ChevronRight />
+        </Link>
+      </div>
       <Remote query={threads}>
         {(items) =>
           items.length ? (

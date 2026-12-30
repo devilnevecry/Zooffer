@@ -118,6 +118,36 @@ def export(user: Current, db: Database, response: Response) -> Export:
             }
             for r in rows(db, "SELECT * FROM sighting WHERE witness=%s", args)
         ],
+        "listings": rows(
+            db,
+            "SELECT l.id,l.district,l.category,l.organization,l.details,l.available,l.verified_until,l.revoked_at FROM listing l JOIN publication p ON p.id=l.id WHERE p.owner_id=%s",
+            args,
+        ),
+        "requests": [
+            {
+                "id": r["id"],
+                "listing": r["listing_id"],
+                "slot": r["slot"],
+                "state": r["state"],
+                "channel": r["channel"],
+                "body": vault().decrypt(r["sealed"]).decode()
+                if r["requester"] == user.id
+                else None,
+            }
+            for r in rows(
+                db,
+                "SELECT * FROM service_request WHERE requester=%s OR provider=%s",
+                (user.id, user.id),
+            )
+        ],
+        "request_notes": [
+            {
+                "request": r["request_id"],
+                "created_at": r["created_at"],
+                "body": vault().decrypt(r["sealed"]).decode(),
+            }
+            for r in rows(db, "SELECT * FROM request_note WHERE sender=%s", args)
+        ],
         "blocks": rows(db, "SELECT target_id,created_at FROM block WHERE owner_id=%s", args),
     }
     response.headers["Content-Disposition"] = 'attachment; filename="zooffer.json"'

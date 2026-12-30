@@ -15,12 +15,14 @@ from . import (
     base,
     community,
     content,
+    directory,
     local,
     maps,
     matching,
     media,
     pets,
     privacy,
+    requests_api,
     trust,
     welfare,
 )
@@ -52,7 +54,20 @@ app = FastAPI(
 configure(app)
 app.include_router(base.router, prefix="/api/v1")
 app.include_router(auth.router, prefix="/api/v1")
-for api in (community, content, local, maps, matching, media, pets, privacy, trust, welfare):
+for api in (
+    community,
+    content,
+    directory,
+    requests_api,
+    local,
+    maps,
+    matching,
+    media,
+    pets,
+    privacy,
+    trust,
+    welfare,
+):
     app.include_router(api.router, prefix="/api/v1")
 templates = Jinja2Templates(directory=ROOT / "apps/api/templates")
 

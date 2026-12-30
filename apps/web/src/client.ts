@@ -109,6 +109,15 @@ export function explain(error: unknown) {
       "Такое объявление уже есть. Найдите его в разделе «Мои».",
       "You already have a similar notice. Look under Mine.",
     ),
+    slot_expired: t(
+      "Это время уже прошло. Предложите другое.",
+      "That time has passed. Choose a new slot.",
+    ),
+    invalid_slot: t(
+      "Выберите начало или середину часа до окончания проверки и в ближайшие 90 дней.",
+      "Choose the hour or half-hour within 90 days and before verification expires.",
+    ),
+    unavailable_listing: t("Приём заявок приостановлен.", "This listing is pausing requests."),
     slot_taken: t(
       "Это время уже занято. Предложите другое.",
       "That slot is taken. Choose another time.",
