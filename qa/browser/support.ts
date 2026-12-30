@@ -91,3 +91,12 @@ export async function staffPage(page: Page, role = "moderator", evidence = false
   await page.getByRole("button", { name: "Подтвердить" }).click();
   await expect(page.getByLabel("Код из приложения")).toHaveCount(0);
 }
+
+export async function publish(mod: Page, name: string) {
+  await mod.goto("/staff");
+  const card = mod.locator("form").filter({ hasText: name });
+  await card.getByLabel("Решение").selectOption("yes");
+  await card.getByLabel("Обоснование").fill("Тестовая публикация");
+  await card.getByRole("button", { name: "Применить" }).click();
+  await expect(card).toHaveCount(0);
+}

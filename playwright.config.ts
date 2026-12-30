@@ -9,6 +9,7 @@ export default defineConfig({
   timeout: 60000,
   forbidOnly: true,
   use: {
+    actionTimeout: 12000,
     baseURL,
     launchOptions: { executablePath: existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined },
     reducedMotion: "reduce",

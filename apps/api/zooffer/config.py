@@ -87,9 +87,13 @@ class Settings(BaseSettings):
         ):
             raise ValueError("invalid webhook secret")
         if self.tile_url:
+            host = urlsplit(self.tile_url).hostname or ""
             if not (
                 self.tile_attribution
                 and self.tile_quota
+                and re.fullmatch(r"(?:[a-z0-9][a-z0-9-]*\.)+[a-z]{2,63}", host)
+                and not host.endswith((".local", ".internal", ".localhost", ".home", ".lan"))
+                and ".." not in self.tile_url
                 and re.fullmatch(
                     r"https://[a-z0-9.-]+/[a-zA-Z0-9_./-]*\{z\}/\{x\}/\{y\}\.png", self.tile_url
                 )

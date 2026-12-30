@@ -1,11 +1,11 @@
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import {
-  Dog,
-  Settings as Gear,
   Heart,
+  House,
   LogOut,
   type LucideIcon,
   Mail,
+  Map as MapIcon,
   MapPin,
   ShieldCheck,
   UserRound,
@@ -26,7 +26,10 @@ import {
 import { SignIn } from "./auth";
 import { api, cache, label, leave, loadSession, locale, type Model, t, take } from "./client";
 import { Conversation, Inbox, Vault } from "./conversations";
+import { Home, Notifications, PostForm, PostRoute } from "./feed";
+import { Group, Groups, NewGroup } from "./groups";
 import { Discovery } from "./introductions";
+import { LocalCreate, LocalDetail, LocalList } from "./local";
 import { PetForm, PetRoute, Pets } from "./profiles";
 import { Settings } from "./settings";
 import { Staff } from "./staff";
@@ -38,10 +41,12 @@ function Rail() {
   const { me, refData } = useApp();
   const action = useAction();
   const menu: [string, LucideIcon, string][] = [
+    ["/app/feed", House, t("Главная", "Home")],
     ["/app/discover", Heart, t("Подбор", "Discover")],
-    ["/app/inbox", Mail, t("Сообщения", "Messages")],
-    ["/app/pets", Dog, t("Питомцы", "Pets")],
-    ["/app/settings", Gear, t("Настройки", "Settings")],
+    ["/app/map", MapIcon, t("Карта", "Map")],
+    ["/app/inbox", Mail, t("Чаты", "Chats")],
+
+    ["/app/settings", UserRound, t("Профиль", "Profile")],
   ];
   return (
     <>
@@ -97,8 +102,8 @@ function Rail() {
             </h2>
             <p>
               {t(
-                "В городе отображается только ваш район. Точную геопозицию мы не запрашиваем.",
-                "Your local area is shown at district level. We do not request a precise location.",
+                "Для встреч и уведомлений достаточно района. Координаты на сервер не передаются.",
+                "Only a district is needed for walks and alerts. Coordinates stay on your device.",
               )}
             </p>
             <Link to="/app/settings">{t("Настроить уведомления", "Alert preferences")}</Link>
@@ -173,8 +178,24 @@ function App() {
           <Route path="/app/pets/:id/edit" element={<PetRoute edit />} />
           <Route path="/app/settings" element={<Settings />} />
           <Route path="/staff" element={<Staff />} />
-          <Route path="/app/onboarding" element={<Navigate to="/app/pets" replace />} />
-          <Route path="/app/feed" element={<Navigate to="/app/pets" replace />} />
+          <Route path="/app/onboarding" element={<Navigate to="/app/feed" replace />} />
+          <Route path="/app/feed" element={<Home />} />
+          <Route path="/app/posts/new" element={<PostForm />} />
+          <Route path="/app/posts/:id" element={<PostRoute />} />
+          <Route path="/app/posts/:id/edit" element={<PostRoute edit />} />
+          <Route path="/app/groups" element={<Groups />} />
+          <Route path="/app/groups/new" element={<NewGroup />} />
+          <Route path="/app/groups/:id" element={<Group />} />
+          <Route path="/app/map" element={<LocalList mode="map" />} />
+          <Route path="/app/lost" element={<LocalList mode="lost" />} />
+          <Route path="/app/walks" element={<LocalList mode="walk" />} />
+          <Route path="/app/walks/new" element={<LocalCreate key="walk" mode="walk" />} />
+          <Route path="/app/places/new" element={<LocalCreate key="place" mode="place" />} />
+          <Route path="/app/lost/new" element={<LocalCreate key="lost" mode="lost" />} />
+          {["lost", "walks", "places"].map((path) => (
+            <Route key={path} path={`/app/${path}/:id`} element={<LocalDetail />} />
+          ))}
+          <Route path="/app/notifications" element={<Notifications />} />
           <Route
             path="*"
             element={

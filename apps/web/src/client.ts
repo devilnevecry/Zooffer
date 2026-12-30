@@ -100,6 +100,15 @@ export function explain(error: unknown) {
       "Check your text for invalid characters.",
     ),
     consent: t("Подтвердите согласие.", "Please confirm your consent."),
+    meeting: t(
+      "Выберите общественное место и время в ближайшие 90 дней.",
+      "Choose a public meeting place and a time within the next 90 days.",
+    ),
+    lost_time: t("Укажите время за прошедший год.", "Choose a time within the last year."),
+    duplicate_notice: t(
+      "Такое объявление уже есть. Найдите его в разделе «Мои».",
+      "You already have a similar notice. Look under Mine.",
+    ),
     slot_taken: t(
       "Это время уже занято. Предложите другое.",
       "That slot is taken. Choose another time.",

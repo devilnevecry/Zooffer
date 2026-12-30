@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="{{ lang }}"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>{{ 'Pet search' if en else 'Поиск питомца' }} · Zooffer</title>
+<link rel="icon" href="/mark.svg">
+<link rel="stylesheet" href="/fonts.css"><link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/public.css">
+<script src="/theme.js"></script>
+</head><body>
+<header><nav><a class="brand" href="/{{ '?lang=en' if en else '' }}"><img src="/mark.svg" width="46" height="36" alt="">Zooffer</a>
+<a href="{{ request.url.path }}{{ '' if en else '?lang=en' }}">{{ 'Русский' if en else 'English' }}</a></nav></header>
+<main><article>
+{% if notice %}
+<p>{{ ('Lost' if en else 'Пропал питомец') if notice.lost_kind=='missing' else ('Found' if en else 'Найден питомец') }} · {{ ('Dog' if en else 'Собака') if notice.species=='dog' else ('Cat' if en else 'Кошка') }} · {{ notice.en if en else notice.ru }}</p>
+<h1>{{ notice.title }}</h1>
+{% if notice.photo %}<img class="lost-photo" src="/lost/{{ notice.id }}/photo" alt="{{ notice.title }}">{% endif %}
+<p>{{ notice.body }}</p>
+<p>{{ 'Notice expires' if en else 'Объявление действует до' }} {{ notice.ends.strftime('%d.%m.%Y %H:%M') }} UTC</p>
+<aside>{{ 'Report sightings privately. Never transfer money or share your address.' if en else 'Отправляйте наблюдения лично автору. Не переводите деньги и не называйте свой адрес.' }}</aside>
+<a class="button" href="/app/lost/{{ notice.id }}{{ '?lang=en' if en else '' }}">{{ 'Report a sighting' if en else 'Сообщить о встрече' }}</a>
+{% else %}
+<h1>{{ 'Notice unavailable' if en else 'Объявление недоступно' }}</h1><p>{{ 'The search may have ended or the link may have expired.' if en else 'Возможно, поиск завершён или истёк срок ссылки.' }}</p>
+{% endif %}
+</article></main></body></html>

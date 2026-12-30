@@ -931,3 +931,119 @@ main .choices button[type="button"] {
     max-width: 100%;
   }
 }
+.shortcuts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+}
+.layout .shortcuts a:any-link {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 0.925rem;
+  color: var(--ink);
+  font-weight: 750;
+}
+.shortcuts svg {
+  color: var(--primary);
+  width: 26px;
+  height: 26px;
+}
+.layout .shortcuts a:any-link:hover {
+  background: var(--tint);
+  text-decoration: none;
+}
+.segment.tabs {
+  background: var(--line);
+}
+.post-new {
+  justify-content: flex-start;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  padding: 16px 20px;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.post-new svg {
+  color: var(--primary);
+}
+.post-new svg:last-child {
+  margin-left: auto;
+}
+.post-photo {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 12px;
+}
+.post-actions {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.safety-tools {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.comment {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  gap: 8px;
+}
+@media (max-width: 430px) {
+  .segment.tabs button[type="button"] {
+    font-size: 0.875rem;
+    padding: 8px 5px;
+  }
+}
+.district-map {
+  min-height: 300px;
+  height: min(44dvh, 450px);
+  border-radius: var(--radius);
+  isolation: isolate;
+}
+.district-map .area-dot {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 3px solid white;
+  border-radius: 50%;
+  background: #245bb3;
+  box-shadow: 0 2px 8px #18243a55;
+  font:
+    800 16px Manrope,
+    sans-serif;
+  color: white;
+}
+.district-map .leaflet-control-zoom a[role="button"] {
+  min-height: 44px;
+  width: 44px;
+  line-height: 44px;
+}
+.layout .area-card {
+  gap: 12px;
+}
+.area-card .stamp {
+  width: 44px;
+  height: 44px;
+  flex: none;
+}
+.area-card .row .grow {
+  flex: 1 1 150px;
+}
+.location-tile {
+  padding: 16px;
+  background: var(--tint);
+  border-radius: var(--radius);
+}
+.location-tile .link {
+  min-height: 44px;
+}
+.layout .panel.tight {
+  gap: 12px;
+}

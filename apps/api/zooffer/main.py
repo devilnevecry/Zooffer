@@ -3,13 +3,27 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from functools import lru_cache
 from typing import Any, Literal
+from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import auth, base, content, matching, media, pets, privacy, trust, welfare
+from . import (
+    auth,
+    base,
+    community,
+    content,
+    local,
+    maps,
+    matching,
+    media,
+    pets,
+    privacy,
+    trust,
+    welfare,
+)
 from .config import DIST, ROOT, settings
 from .db import Database, checksums, first, installed, make_pool
 from .http import configure
@@ -38,7 +52,7 @@ app = FastAPI(
 configure(app)
 app.include_router(base.router, prefix="/api/v1")
 app.include_router(auth.router, prefix="/api/v1")
-for api in (content, matching, media, pets, privacy, trust, welfare):
+for api in (community, content, local, maps, matching, media, pets, privacy, trust, welfare):
     app.include_router(api.router, prefix="/api/v1")
 templates = Jinja2Templates(directory=ROOT / "apps/api/templates")
 
@@ -135,6 +149,33 @@ def shell(
         if request.url.path == "/staff" and user["role"] == "owner":
             raise HTTPException(404, "not_found")
     return templates.TemplateResponse(request, "app.html", {"bundle": manifest(), "lang": lang})
+
+
+@app.get("/lost/{item}", include_in_schema=False)
+def public_lost(
+    item: UUID, request: Request, db: Database, lang: Literal["ru", "en"] = "ru"
+) -> HTMLResponse:
+    notice = local.public_report(db, item)
+    return templates.TemplateResponse(
+        request,
+        "report.html",
+        {"notice": notice, "lang": lang, "en": lang == "en"},
+        status_code=200 if notice else 410,
+    )
+
+
+@app.get("/lost/{item}/photo", include_in_schema=False)
+def public_photo(item: UUID, db: Database) -> Response:
+    if not local.public_report(db, item):
+        raise HTTPException(404, "not_found")
+    row = first(
+        db,
+        "SELECT m.sealed FROM publication p JOIN media m ON m.id=p.media_id WHERE p.id=%s AND m.purpose='photo'",
+        (item,),
+    )
+    if not row:
+        raise HTTPException(404, "not_found")
+    return media.image_response(row["sealed"])
 
 
 app.mount("/", StaticFiles(directory=DIST, check_dir=False), name="static")

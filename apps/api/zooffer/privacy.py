@@ -90,6 +90,34 @@ def export(user: Current, db: Database, response: Response) -> Export:
             "SELECT id,purpose,created_at,'/api/v1/media/'||id AS authenticated_download FROM media WHERE owner_id=%s",
             args,
         ),
+        "groups": rows(
+            db, "SELECT community_id,active,created_at FROM membership WHERE member=%s", args
+        ),
+        "reactions": rows(db, "SELECT post_id,created_at FROM reaction WHERE actor=%s", args),
+        "following": rows(db, "SELECT target,created_at FROM follow WHERE follower=%s", args),
+        "posts": rows(
+            db, "SELECT p.* FROM post p JOIN publication x ON x.id=p.id WHERE x.owner_id=%s", args
+        ),
+        "comments": rows(
+            db,
+            "SELECT c.* FROM comment c JOIN publication x ON x.id=c.id WHERE x.owner_id=%s",
+            args,
+        ),
+        "local": rows(
+            db,
+            "SELECT l.* FROM local_item l JOIN publication p ON l.id=p.id WHERE p.owner_id=%s",
+            args,
+        ),
+        "rsvps": rows(db, "SELECT walk_id,created_at FROM rsvp WHERE account_id=%s", args),
+        "sightings": [
+            {
+                "report": r["report_id"],
+                "district": r["district"],
+                "seen_at": r["seen_at"],
+                "body": vault().decrypt(r["sealed"]).decode(),
+            }
+            for r in rows(db, "SELECT * FROM sighting WHERE witness=%s", args)
+        ],
         "blocks": rows(db, "SELECT target_id,created_at FROM block WHERE owner_id=%s", args),
     }
     response.headers["Content-Disposition"] = 'attachment; filename="zooffer.json"'

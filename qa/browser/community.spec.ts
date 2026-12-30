@@ -1,0 +1,73 @@
+import { expect, test } from "@playwright/test";
+import { capture, publish, register, staffPage } from "./support";
+
+test("group, moderated feed and follow, reply and alert through the browser", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(150000);
+  const peer = await (await browser.newContext({ baseURL })).newPage();
+  const mod = await (await browser.newContext({ baseURL })).newPage();
+  await register(page);
+  await register(peer);
+  await staffPage(mod);
+  await page.goto("/app/settings");
+  await page.getByLabel("Уведомления об ответах").check();
+  await page.getByRole("button", { name: "Сохранить настройки" }).click();
+  await expect(page.getByText("Настройки сохранены")).toBeVisible();
+  await page.goto("/app/groups/new");
+  await expect(page.getByLabel("Название")).toBeVisible();
+  await capture(page, "group-create");
+  const name = "Учебная группа собаководов";
+  await page.getByLabel("Название").fill(name);
+  await page.getByLabel("Правила и описание").fill("Добровольные прогулки, без рекламы.");
+  await page.getByRole("button", { name: "Отправить на проверку" }).click();
+  await expect(page.getByRole("heading", { name })).toBeVisible();
+  await publish(mod, name);
+  await peer.goto("/app/groups");
+  await expect(peer.getByText(name)).toBeVisible();
+  await capture(peer, "groups");
+  await peer.getByText(name).click();
+  await peer.getByRole("button", { name: "Вступить" }).click();
+  await expect(peer.getByText("Запись в группе")).toBeVisible();
+  await capture(peer, "group");
+  await page.goto("/app/posts/new");
+  await expect(page.getByLabel("Текст записи")).toBeVisible();
+  await capture(page, "post-create");
+  const question = "Тестовый вопрос о прогулках в парке";
+  await page.getByLabel("Формат").selectOption("question");
+  await page.getByLabel("Текст записи").fill(question);
+  await page.reload();
+  await expect(page.getByLabel("Текст записи")).toHaveValue(question);
+  await page.getByLabel("Формат").selectOption("question");
+  await page.getByRole("button", { name: "Отправить на проверку" }).click();
+  await expect(page.getByText("Видите только вы.", { exact: false })).toBeVisible();
+  const url = page.url();
+  await peer.goto(url);
+  await expect(peer.getByRole("alert")).toBeVisible();
+  await page.getByRole("link", { name: "Изменить" }).click();
+  await expect(page.getByLabel("Текст записи")).toHaveValue(question);
+  await capture(page, "post-edit");
+  await publish(mod, question);
+  await peer.goto("/app/feed");
+  await expect(peer.getByText(question)).toBeVisible();
+  await capture(peer, "feed");
+  await peer.getByRole("button", { name: "Подписаться", exact: true }).click();
+  await expect(peer.getByRole("button", { name: "Отписаться" })).toBeVisible();
+  await peer.getByRole("button", { name: "Нравится" }).click();
+  await expect(peer.getByRole("button", { name: "Нравится" })).toHaveAttribute("aria-pressed", "true");
+  await peer.getByRole("link", { name: "Комментарии" }).click();
+  await peer.getByLabel("Ваш ответ").fill("Учебный ответ о прогулках");
+  await peer.getByRole("button", { name: "Ответить" }).click();
+  await expect(peer.getByText("Ответ на проверке")).toBeVisible();
+  await publish(mod, "Учебный ответ о прогулках");
+  await page.goto("/app/notifications");
+  await expect(page.getByText("Ответ на вашу запись")).toBeVisible();
+  await capture(page, "notifications");
+  await page.getByText("Ответ на вашу запись").click();
+  await expect(page.getByText("Учебный ответ о прогулках")).toBeVisible();
+  await capture(page, "post");
+  await peer.context().close();
+  await mod.context().close();
+});
