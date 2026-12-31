@@ -5,6 +5,7 @@ const baseURL = "http://127.0.0.1:3100";
 export default defineConfig({
   testDir: "./qa/browser",
   workers: 1,
+  reporter: process.env.GITHUB_ACTIONS ? [["github"], ["list"]] : "list",
   retries: 0,
   timeout: 120000,
   expect: { timeout: 10000 },
