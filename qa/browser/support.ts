@@ -26,12 +26,14 @@ export async function capture(page: Page, name: string, widths = [320, 390, 768,
   const old = page.viewportSize();
   for (const width of widths) {
     await page.setViewportSize({ width, height: width > 768 ? 950 : 844 });
+    const heading = page.getByRole("heading", { level: 1 });
+    await expect(heading, name).toHaveCount(1);
+    await expect(heading, name).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     await page.evaluate(() => Promise.all(Array.from(document.images).map((i) => i.decode())));
     expect(await page.evaluate(() => document.documentElement.scrollWidth), name).toBeLessThanOrEqual(
       width,
     );
-    expect(await page.getByRole("heading", { level: 1 }).count()).toBe(1);
     await page.evaluate(() => window.scrollTo(0, 0));
     const height = await page.evaluate(() => document.documentElement.scrollHeight);
     if (width <= 768 && height > 844) {

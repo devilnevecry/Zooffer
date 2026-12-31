@@ -58,7 +58,9 @@ test("walk, coarse map with GPS denied and provider failure, private sighting an
   await peer.getByRole("button", { name: "Показать карту" }).click();
   await expect(peer.getByText("Карта не загрузилась.", { exact: false })).toBeVisible();
   await capture(peer, "map-fallback");
-  await peer.getByText(place).click();
+  await peer.getByRole("link", { name: place }).click();
+  await expect(peer).toHaveURL(/\/app\/places\/[a-f0-9-]+$/);
+  await expect(peer.getByRole("heading", { name: "Места", level: 1 })).toBeVisible();
   await expect(peer.getByText(place)).toBeVisible();
   await capture(peer, "place");
   const lost = "Тестовый розыск кошки Луны";
