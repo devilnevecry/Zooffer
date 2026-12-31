@@ -34,6 +34,12 @@ class Settings(BaseSettings):
     breeding: bool = False
     catalog: bool = False
     billing: Literal["off", "simulated", "telegram"] = "off"
+    bot_network: Literal["sandbox", "live"] = "sandbox"
+    pause_checkout: bool = False
+    payment_terms: str = Field(
+        default="test-terms", min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_.-]+$"
+    )
+    checkout_users: SecretStr | None = None
     price: int = Field(default=0, ge=0, le=10000)
     approval: str | None = None
     welfare_approval: str | None = None
@@ -76,6 +82,22 @@ class Settings(BaseSettings):
             self.external and self.smtp_user and self.smtp_password and self.mail_from
         ):
             raise ValueError("complete SMTP configuration required on external hosts")
+        if self.billing == "simulated" and (self.mode != "test" or self.bot_network != "sandbox"):
+            raise ValueError("simulation is isolated to tests")
+        if self.checkout_users and not re.fullmatch(
+            r"[1-9][0-9]{0,15}(,[1-9][0-9]{0,15})*", self.checkout_users.get_secret_value()
+        ):
+            raise ValueError("invalid checkout allowlist")
+        if self.billing == "telegram" and (
+            self.payment_terms == "test-terms"
+            or (self.mode == "staging" and not self.checkout_users)
+            or (self.mode == "production" and self.bot_network != "live")
+            or not self.bot_token
+            or not re.fullmatch(
+                r"[1-9][0-9]{4,14}:[a-zA-Z0-9_-]{30,128}", self.bot_token.get_secret_value()
+            )
+        ):
+            raise ValueError("approved terms, valid bot and explicit environment are required")
         if self.billing == "telegram" and not (
             self.external and self.approval and self.billing_approval
         ):

@@ -31,6 +31,7 @@ import { Home, Notifications, PostForm, PostRoute } from "./feed";
 import { Group, Groups, NewGroup } from "./groups";
 import { Discovery } from "./introductions";
 import { LocalCreate, LocalDetail, LocalList } from "./local";
+import { PaymentHelp, Plus } from "./plus";
 import { PetForm, PetRoute, Pets } from "./profiles";
 import { RequestDetail, Requests } from "./requests";
 import { Settings } from "./settings";
@@ -178,6 +179,8 @@ function App() {
           <Route path="/app/pets/new" element={<PetForm />} />
           <Route path="/app/pets/:id" element={<PetRoute />} />
           <Route path="/app/pets/:id/edit" element={<PetRoute edit />} />
+          <Route path="/app/plus" element={<Plus />} />
+          <Route path="/app/plus/help" element={<PaymentHelp />} />
           <Route path="/app/settings" element={<Settings />} />
           <Route path="/staff" element={<Staff />} />
           <Route path="/app/onboarding" element={<Navigate to="/app/feed" replace />} />

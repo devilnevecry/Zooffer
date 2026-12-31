@@ -13,6 +13,7 @@ from fastapi.templating import Jinja2Templates
 from . import (
     auth,
     base,
+    billing,
     community,
     content,
     directory,
@@ -20,9 +21,11 @@ from . import (
     maps,
     matching,
     media,
+    payhelp,
     pets,
     privacy,
     requests_api,
+    stars,
     trust,
     welfare,
 )
@@ -55,6 +58,9 @@ configure(app)
 app.include_router(base.router, prefix="/api/v1")
 app.include_router(auth.router, prefix="/api/v1")
 for api in (
+    billing,
+    payhelp,
+    stars,
     community,
     content,
     directory,

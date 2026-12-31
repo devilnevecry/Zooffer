@@ -280,6 +280,33 @@
         "title": "AuditItem",
         "type": "object"
       },
+      "Authorize": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "exclusiveMinimum": 0.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "approved": {
+            "title": "Approved",
+            "type": "boolean"
+          },
+          "reason": {
+            "maxLength": 180,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "approved",
+          "reason",
+          "amount"
+        ],
+        "title": "Authorize",
+        "type": "object"
+      },
       "Blocked": {
         "properties": {
           "created_at": {
@@ -340,6 +367,40 @@
           "species"
         ],
         "title": "Breed",
+        "type": "object"
+      },
+      "Buy": {
+        "additionalProperties": false,
+        "properties": {
+          "accepted": {
+            "title": "Accepted",
+            "type": "boolean"
+          },
+          "amount": {
+            "maximum": 10000.0,
+            "minimum": 1.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "key": {
+            "format": "uuid",
+            "title": "Key",
+            "type": "string"
+          },
+          "terms": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Terms",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "amount",
+          "accepted",
+          "terms"
+        ],
+        "title": "Buy",
         "type": "object"
       },
       "Candidate": {
@@ -495,6 +556,24 @@
           "onsite"
         ],
         "type": "string"
+      },
+      "Chat": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "Chat",
+        "type": "object"
       },
       "CheckName": {
         "maxLength": 80,
@@ -973,6 +1052,64 @@
         "title": "Feedback",
         "type": "object"
       },
+      "FilterInput": {
+        "additionalProperties": false,
+        "properties": {
+          "breed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Breed"
+          },
+          "goal": {
+            "$ref": "#/components/schemas/Goal"
+          },
+          "key": {
+            "format": "uuid",
+            "title": "Key",
+            "type": "string"
+          },
+          "local": {
+            "title": "Local",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "pet_id": {
+            "format": "uuid",
+            "title": "Pet Id",
+            "type": "string"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Size"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "pet_id",
+          "goal",
+          "local",
+          "key"
+        ],
+        "title": "FilterInput",
+        "type": "object"
+      },
       "Flag": {
         "additionalProperties": false,
         "properties": {
@@ -1161,6 +1298,277 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "Help": {
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "invoice_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Id"
+          },
+          "reply": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reply"
+          },
+          "status": {
+            "$ref": "#/components/schemas/HelpStatus"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "invoice_id",
+          "body",
+          "reply",
+          "status",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "Help",
+        "type": "object"
+      },
+      "HelpInput": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "maxLength": 800,
+            "minLength": 5,
+            "title": "Body",
+            "type": "string"
+          },
+          "invoice_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Id"
+          },
+          "key": {
+            "format": "uuid",
+            "title": "Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "body"
+        ],
+        "title": "HelpInput",
+        "type": "object"
+      },
+      "HelpStatus": {
+        "enum": [
+          "open",
+          "prepared",
+          "uncertain",
+          "refunded",
+          "resolved"
+        ],
+        "type": "string"
+      },
+      "Invoice": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "currency": {
+            "const": "XTR",
+            "title": "Currency",
+            "type": "string"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "expires": {
+            "format": "date-time",
+            "title": "Expires",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link"
+          },
+          "paid_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid At"
+          },
+          "paused": {
+            "title": "Paused",
+            "type": "boolean"
+          },
+          "sku": {
+            "const": "plus_30d",
+            "title": "Sku",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/InvoiceState"
+          },
+          "terms": {
+            "title": "Terms",
+            "type": "string"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until"
+          }
+        },
+        "required": [
+          "id",
+          "amount",
+          "currency",
+          "sku",
+          "days",
+          "terms",
+          "status",
+          "created_at",
+          "expires",
+          "paid_at",
+          "valid_until",
+          "paused",
+          "link"
+        ],
+        "title": "Invoice",
+        "type": "object"
+      },
+      "InvoiceState": {
+        "enum": [
+          "open",
+          "prechecked",
+          "uncertain",
+          "paid",
+          "refunded",
+          "cancelled",
+          "expired"
+        ],
+        "type": "string"
+      },
+      "Issue": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "invoice_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Id"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "invoice_id",
+          "reason",
+          "kind",
+          "amount",
+          "created_at"
+        ],
+        "title": "Issue",
         "type": "object"
       },
       "Kind": {
@@ -2037,6 +2445,66 @@
         "title": "Otp",
         "type": "object"
       },
+      "PaymentMessage": {
+        "properties": {
+          "chat": {
+            "$ref": "#/components/schemas/Chat"
+          },
+          "date": {
+            "exclusiveMaximum": 17179869184.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Date",
+            "type": "integer"
+          },
+          "from": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Sender"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "refunded_payment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Settlement"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "successful_payment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Settlement"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "required": [
+          "chat",
+          "date"
+        ],
+        "title": "PaymentMessage",
+        "type": "object"
+      },
       "PlaceInput": {
         "additionalProperties": false,
         "properties": {
@@ -2080,6 +2548,78 @@
           "kind"
         ],
         "title": "PlaceInput",
+        "type": "object"
+      },
+      "Plan": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "current": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Invoice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "linked": {
+            "title": "Linked",
+            "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "off",
+              "simulated",
+              "telegram"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "paused": {
+            "title": "Paused",
+            "type": "boolean"
+          },
+          "price": {
+            "title": "Price",
+            "type": "integer"
+          },
+          "recent": {
+            "items": {
+              "$ref": "#/components/schemas/Invoice"
+            },
+            "title": "Recent",
+            "type": "array"
+          },
+          "sandbox": {
+            "title": "Sandbox",
+            "type": "boolean"
+          },
+          "terms": {
+            "title": "Terms",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "sandbox",
+          "paused",
+          "price",
+          "terms",
+          "linked",
+          "available",
+          "active",
+          "current",
+          "recent"
+        ],
+        "title": "Plan",
         "type": "object"
       },
       "Policy": {
@@ -2425,6 +2965,45 @@
         "title": "PostUpdate",
         "type": "object"
       },
+      "PreCheck": {
+        "properties": {
+          "currency": {
+            "maxLength": 8,
+            "title": "Currency",
+            "type": "string"
+          },
+          "from": {
+            "$ref": "#/components/schemas/Sender"
+          },
+          "id": {
+            "maxLength": 192,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "invoice_payload": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Invoice Payload",
+            "type": "string"
+          },
+          "total_amount": {
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Total Amount",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "invoice_payload",
+          "total_amount",
+          "currency",
+          "id",
+          "from"
+        ],
+        "title": "PreCheck",
+        "type": "object"
+      },
       "Preferences": {
         "additionalProperties": false,
         "properties": {
@@ -2611,6 +3190,57 @@
         "title": "Receipt",
         "type": "object"
       },
+      "ReconcileInput": {
+        "additionalProperties": false,
+        "properties": {
+          "offset": {
+            "maximum": 1000000000.0,
+            "minimum": 0.0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "reason": {
+            "maxLength": 180,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "offset",
+          "reason"
+        ],
+        "title": "ReconcileInput",
+        "type": "object"
+      },
+      "ReconcileResult": {
+        "properties": {
+          "examined": {
+            "title": "Examined",
+            "type": "integer"
+          },
+          "fetched": {
+            "title": "Fetched",
+            "type": "integer"
+          },
+          "next_offset": {
+            "title": "Next Offset",
+            "type": "integer"
+          },
+          "recorded": {
+            "title": "Recorded",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fetched",
+          "examined",
+          "recorded",
+          "next_offset"
+        ],
+        "title": "ReconcileResult",
+        "type": "object"
+      },
       "Reference": {
         "properties": {
           "breeding": {
@@ -2678,6 +3308,18 @@
         "title": "Reference",
         "type": "object"
       },
+      "RefundResult": {
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/HelpStatus"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "RefundResult",
+        "type": "object"
+      },
       "Registration": {
         "additionalProperties": false,
         "properties": {
@@ -2719,6 +3361,34 @@
           "policy"
         ],
         "title": "Registration",
+        "type": "object"
+      },
+      "Reply": {
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "maxLength": 600,
+            "minLength": 3,
+            "title": "Message",
+            "type": "string"
+          },
+          "prepare": {
+            "title": "Prepare",
+            "type": "boolean"
+          },
+          "reason": {
+            "maxLength": 180,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "prepare",
+          "message",
+          "reason"
+        ],
+        "title": "Reply",
         "type": "object"
       },
       "RequestInput": {
@@ -2794,6 +3464,28 @@
           "decision"
         ],
         "title": "Resolution",
+        "type": "object"
+      },
+      "ResolutionInput": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 180,
+            "minLength": 5,
+            "title": "Reason",
+            "type": "string"
+          },
+          "reference": {
+            "pattern": "^[a-zA-Z0-9_-]{4,48}$",
+            "title": "Reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reference",
+          "reason"
+        ],
+        "title": "ResolutionInput",
         "type": "object"
       },
       "Review": {
@@ -2977,6 +3669,79 @@
         "title": "Rule",
         "type": "object"
       },
+      "Saved": {
+        "additionalProperties": false,
+        "properties": {
+          "breed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Breed"
+          },
+          "goal": {
+            "$ref": "#/components/schemas/Goal"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "local": {
+            "title": "Local",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "pet_id": {
+            "format": "uuid",
+            "title": "Pet Id",
+            "type": "string"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Size"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "pet_id",
+          "goal",
+          "local",
+          "id"
+        ],
+        "title": "Saved",
+        "type": "object"
+      },
+      "Sender": {
+        "properties": {
+          "id": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 9007199254740991.0,
+            "title": "Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "Sender",
+        "type": "object"
+      },
       "Session": {
         "properties": {
           "csrf": {
@@ -2999,6 +3764,62 @@
           "csrf"
         ],
         "title": "Session",
+        "type": "object"
+      },
+      "Settlement": {
+        "properties": {
+          "currency": {
+            "maxLength": 8,
+            "title": "Currency",
+            "type": "string"
+          },
+          "invoice_payload": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Invoice Payload",
+            "type": "string"
+          },
+          "is_first_recurring": {
+            "default": false,
+            "title": "Is First Recurring",
+            "type": "boolean"
+          },
+          "is_recurring": {
+            "default": false,
+            "title": "Is Recurring",
+            "type": "boolean"
+          },
+          "subscription_expiration_date": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subscription Expiration Date"
+          },
+          "telegram_payment_charge_id": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Telegram Payment Charge Id",
+            "type": "string"
+          },
+          "total_amount": {
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Total Amount",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "invoice_payload",
+          "total_amount",
+          "currency",
+          "telegram_payment_charge_id"
+        ],
+        "title": "Settlement",
         "type": "object"
       },
       "Sex": {
@@ -3078,6 +3899,123 @@
           "cat"
         ],
         "type": "string"
+      },
+      "StaffCase": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "invoice_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Id"
+          },
+          "paid": {
+            "title": "Paid",
+            "type": "boolean"
+          },
+          "refunded": {
+            "title": "Refunded",
+            "type": "boolean"
+          },
+          "reply": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reply"
+          },
+          "status": {
+            "$ref": "#/components/schemas/HelpStatus"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "invoice_id",
+          "body",
+          "reply",
+          "status",
+          "created_at",
+          "updated_at",
+          "amount",
+          "paid",
+          "refunded"
+        ],
+        "title": "StaffCase",
+        "type": "object"
+      },
+      "StarUpdate": {
+        "properties": {
+          "message": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaymentMessage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pre_checkout_query": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PreCheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "update_id": {
+            "maximum": 9.223372036854776e+18,
+            "minimum": 0.0,
+            "title": "Update Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "update_id"
+        ],
+        "title": "StarUpdate",
+        "type": "object"
       },
       "State": {
         "enum": [
@@ -3693,6 +4631,210 @@
           }
         },
         "summary": "Start Email"
+      }
+    },
+    "/api/v1/billing": {
+      "get": {
+        "operationId": "plan_api_v1_billing_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Plan"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Plan"
+      }
+    },
+    "/api/v1/billing/help": {
+      "get": {
+        "operationId": "my_cases_api_v1_billing_help_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Help"
+                  },
+                  "title": "Response My Cases Api V1 Billing Help Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "My Cases"
+      },
+      "post": {
+        "operationId": "contact_api_v1_billing_help_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HelpInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Created"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Contact"
+      }
+    },
+    "/api/v1/billing/invoices": {
+      "post": {
+        "operationId": "invoice_api_v1_billing_invoices_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Buy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Invoice"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Invoice"
+      }
+    },
+    "/api/v1/billing/invoices/{item}/access": {
+      "put": {
+        "operationId": "pause_api_v1_billing_invoices__item__access_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Toggle"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pause"
+      }
+    },
+    "/api/v1/billing/invoices/{item}/cancel": {
+      "post": {
+        "operationId": "cancel_api_v1_billing_invoices__item__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel"
       }
     },
     "/api/v1/blocks": {
@@ -6808,6 +7950,104 @@
         "summary": "Place"
       }
     },
+    "/api/v1/plus/filters": {
+      "get": {
+        "operationId": "saved_api_v1_plus_filters_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Saved"
+                  },
+                  "title": "Response Saved Api V1 Plus Filters Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Saved"
+      },
+      "post": {
+        "operationId": "save_filter_api_v1_plus_filters_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilterInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Created"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Filter"
+      }
+    },
+    "/api/v1/plus/filters/{item}": {
+      "delete": {
+        "operationId": "discard_api_v1_plus_filters__item__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Discard"
+      }
+    },
     "/api/v1/posts": {
       "post": {
         "operationId": "create_post_api_v1_posts_post",
@@ -7655,6 +8895,238 @@
         "summary": "History"
       }
     },
+    "/api/v1/staff/billing/help": {
+      "get": {
+        "operationId": "queue_api_v1_staff_billing_help_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StaffCase"
+                  },
+                  "title": "Response Queue Api V1 Staff Billing Help Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Queue"
+      }
+    },
+    "/api/v1/staff/billing/help/{item}": {
+      "put": {
+        "operationId": "respond_api_v1_staff_billing_help__item__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reply"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Respond"
+      }
+    },
+    "/api/v1/staff/billing/help/{item}/refund": {
+      "post": {
+        "operationId": "authorize_api_v1_staff_billing_help__item__refund_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Authorize"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Authorize"
+      }
+    },
+    "/api/v1/staff/billing/issues": {
+      "get": {
+        "operationId": "issues_api_v1_staff_billing_issues_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Issue"
+                  },
+                  "title": "Response Issues Api V1 Staff Billing Issues Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Issues"
+      }
+    },
+    "/api/v1/staff/billing/issues/{item}/resolve": {
+      "post": {
+        "operationId": "resolve_api_v1_staff_billing_issues__item__resolve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolutionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resolve"
+      }
+    },
+    "/api/v1/staff/billing/reconcile": {
+      "post": {
+        "operationId": "scan_api_v1_staff_billing_reconcile_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReconcileInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconcileResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Scan"
+      }
+    },
     "/api/v1/staff/directory": {
       "get": {
         "operationId": "checks_api_v1_staff_directory_get",
@@ -8308,6 +9780,44 @@
           }
         },
         "summary": "Rsvp"
+      }
+    },
+    "/api/v1/webhook/telegram": {
+      "post": {
+        "operationId": "webhook_api_v1_webhook_telegram_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StarUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Webhook"
       }
     },
     "/health": {

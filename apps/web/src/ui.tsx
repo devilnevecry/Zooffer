@@ -176,6 +176,9 @@ export function Badge({ state }: { state: string }) {
     requested: t("Отправлено", "Requested"),
     declined: t("Отклонено", "Declined"),
     open: t("Открыто", "Open"),
+    prepared: t("На подтверждении", "Pending approval"),
+    refunded: t("Возвращено", "Refunded"),
+    uncertain: t("Идёт сверка", "In reconciliation"),
     resolved: t("Решено", "Resolved"),
   };
   return (

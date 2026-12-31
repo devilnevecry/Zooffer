@@ -148,6 +148,28 @@ def export(user: Current, db: Database, response: Response) -> Export:
             }
             for r in rows(db, "SELECT * FROM request_note WHERE sender=%s", args)
         ],
+        "saved_filters": rows(
+            db,
+            "SELECT id,pet_id,goal,name,breed,size,local FROM saved_filter WHERE account_id=%s",
+            args,
+        ),
+        "billing": rows(
+            db,
+            """SELECT i.id,i.status,i.created_at,i.amount,i.days,i.terms,i.currency,i.paused,p.paid_at,p.valid_until,r.created_at AS refunded_at
+         FROM invoice_intent i LEFT JOIN star_payment p ON i.id=p.invoice_id LEFT JOIN star_refund r ON r.invoice_id=i.id WHERE i.account_id=%s""",
+            args,
+        ),
+        "support": [
+            {
+                "id": r["id"],
+                "invoice_id": r["invoice_id"],
+                "status": r["status"],
+                "created_at": r["created_at"],
+                "body": vault().decrypt(r["sealed"]).decode(),
+                "reply": vault().decrypt(r["reply"]).decode() if r["reply"] else None,
+            }
+            for r in rows(db, "SELECT * FROM pay_support WHERE account_id=%s", args)
+        ],
         "blocks": rows(db, "SELECT target_id,created_at FROM block WHERE owner_id=%s", args),
     }
     response.headers["Content-Disposition"] = 'attachment; filename="zooffer.json"'
@@ -168,6 +190,14 @@ def delete(body: Delete, user: Current, db: Database, response: Response) -> Ok:
     db.execute(
         "DELETE FROM email_challenge WHERE subject_hash IN (SELECT subject_hash FROM identity WHERE account_id=%s)",
         (user.id,),
+    )
+    db.execute(
+        "UPDATE invoice_intent SET status='cancelled',link=NULL WHERE account_id=%s AND status='open'",
+        (user.id,),
+    )
+    db.execute(
+        "UPDATE pay_support SET sealed=%s,reply=NULL WHERE account_id=%s",
+        (vault().encrypt(b"erased"), user.id),
     )
     db.execute("DELETE FROM account WHERE id=%s", (user.id,))
     clear_cookie(response)

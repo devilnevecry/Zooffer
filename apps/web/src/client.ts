@@ -122,6 +122,35 @@ export function explain(error: unknown) {
       "Это время уже занято. Предложите другое.",
       "That slot is taken. Choose another time.",
     ),
+    billing_closed: t(
+      "Оплата недоступна для этого аккаунта.",
+      "Payments are unavailable for this account.",
+    ),
+    billing_unavailable: t(
+      "Не получено подтверждение Telegram. Проверьте состояние счёта перед повтором.",
+      "No confirmation from Telegram. Check your invoice status before retrying.",
+    ),
+    terms_changed: t(
+      "Условия обновились. Перезагрузите страницу и проверьте цену.",
+      "Terms changed. Reload and check the price.",
+    ),
+    invoice_exists: t(
+      "У вас уже есть счёт или действующий доступ. Обновите страницу.",
+      "You already have an invoice or access. Refresh the page.",
+    ),
+    filter_limit: t(
+      "Можно сохранить до 30 фильтров. Удалите ненужный.",
+      "You can save up to 30 filters. Delete one first.",
+    ),
+    help_limit: t(
+      "Дождитесь ответа по одному из открытых обращений.",
+      "Wait for a reply to one of your open cases.",
+    ),
+    plus_inactive: t(
+      "Для сохранённых фильтров нужен активный Plus.",
+      "Saved filters require active Plus access.",
+    ),
+    not_refundable: t("Проверьте чек и статус возврата.", "Check the receipt and refund status."),
     full: t("Свободных мест больше нет.", "There are no places left."),
     ineligible: t(
       "Условия подбора изменились. Обновите анкету.",

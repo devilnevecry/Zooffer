@@ -31,7 +31,19 @@ async def dispatch(request: Request, call_next: RequestResponseEndpoint) -> Resp
     cfg = settings()
     path = request.url.path
     if request.method not in ("GET", "HEAD", "OPTIONS"):
-        if path != WEBHOOK:
+        if path == WEBHOOK:
+            supplied = request.headers.get("x-telegram-bot-api-secret-token", "")
+            if (
+                request.method != "POST"
+                or cfg.billing == "off"
+                or not cfg.webhook_secret
+                or not hmac.compare_digest(
+                    supplied.encode(), cfg.webhook_secret.get_secret_value().encode()
+                )
+            ):
+                return problem("webhook", 403)
+            request.state.telegram_verified = True
+        else:
             if (
                 request.headers.get("origin") != cfg.origin
                 or request.headers.get("x-zooffer") != "1"
@@ -61,6 +73,7 @@ async def dispatch(request: Request, call_next: RequestResponseEndpoint) -> Resp
 
 async def boundary(request: Request, call_next: RequestResponseEndpoint) -> Response:
     start = time.monotonic()
+    request.state.started_at = start
     request_id = secrets.token_hex(12)
     try:
         response = await dispatch(request, call_next)

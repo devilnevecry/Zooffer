@@ -17,6 +17,7 @@ import {
 import { type FormEvent, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, formatDate, label, type Model, petsQuery, refresh, t, take } from "./client";
+import { SavedFilters } from "./plus";
 import { age, gateName } from "./profiles";
 import { Busy, Confirm, Empty, Remote, Title, useAction, useApp } from "./ui";
 
@@ -229,7 +230,7 @@ function Deck({ pet, goal }: { pet: Model<"MyPet">; goal: Model<"Goal"> }) {
           {t("Фильтры", "Filters")} ·{" "}
           {local ? t("Мой район", "My district") : t("Весь город", "Whole city")}
         </summary>
-        <form className="stack" onSubmit={filters}>
+        <form key={JSON.stringify([breed, size, local])} className="stack" onSubmit={filters}>
           <div className="fields">
             {goal === "friendship" && (
               <label>
@@ -262,6 +263,19 @@ function Deck({ pet, goal }: { pet: Model<"MyPet">; goal: Model<"Goal"> }) {
           </label>
           <button type="submit">{t("Применить", "Apply")}</button>
         </form>
+        <SavedFilters
+          pet={pet.id}
+          goal={goal}
+          size={size}
+          breed={breed}
+          local={local}
+          apply={(v) => {
+            filter(v.breed ?? "");
+            pick(v.size ?? "");
+            near(v.local);
+            page(undefined);
+          }}
+        />
       </details>
       {goal === "breeding" && (
         <p className="notice">

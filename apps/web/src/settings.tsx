@@ -18,6 +18,9 @@ export function Settings() {
   return (
     <>
       <Title>{t("Настройки", "Settings")}</Title>
+      <Link className="button" to="/app/plus">
+        Zooffer Plus
+      </Link>
       <BlockList />
       <Link className="button" to="/app/vault">
         {t("Личные файлы", "Private files")}

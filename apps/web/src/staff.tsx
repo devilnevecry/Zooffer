@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CheckCheck, ShieldCheck } from "lucide-react";
 import { api, formatDate, type Model, params, refresh, setSession, t, take } from "./client";
 import { CredentialChecks, categoryName } from "./directory";
+import { PaymentDesk } from "./payment-staff";
 import { Busy, Empty, Remote, Title, useAction, useApp } from "./ui";
 
 function MFA() {
@@ -242,6 +243,7 @@ function Admin() {
   return (
     <>
       <CredentialChecks />
+      <PaymentDesk admin />
       <div className="panel stack">
         <h2>{t("Версии правил", "Rule versions")}</h2>
         <Remote query={rules}>
@@ -311,6 +313,8 @@ export function Staff() {
         </>
       ) : me.role === "reviewer" ? (
         <Proofs />
+      ) : me.role === "support" ? (
+        <PaymentDesk />
       ) : me.role === "admin" ? (
         <Admin />
       ) : (

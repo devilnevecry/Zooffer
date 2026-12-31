@@ -55,6 +55,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/billing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Plan */
+        get: operations["plan_api_v1_billing_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing/help": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My Cases */
+        get: operations["my_cases_api_v1_billing_help_get"];
+        put?: never;
+        /** Contact */
+        post: operations["contact_api_v1_billing_help_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Invoice */
+        post: operations["invoice_api_v1_billing_invoices_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing/invoices/{item}/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Pause */
+        put: operations["pause_api_v1_billing_invoices__item__access_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing/invoices/{item}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel */
+        post: operations["cancel_api_v1_billing_invoices__item__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/blocks": {
         parameters: {
             query?: never;
@@ -969,6 +1055,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plus/filters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Saved */
+        get: operations["saved_api_v1_plus_filters_get"];
+        put?: never;
+        /** Save Filter */
+        post: operations["save_filter_api_v1_plus_filters_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plus/filters/{item}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Discard */
+        delete: operations["discard_api_v1_plus_filters__item__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/posts": {
         parameters: {
             query?: never;
@@ -1223,6 +1344,108 @@ export interface paths {
         get: operations["history_api_v1_staff_audit_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff/billing/help": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Queue */
+        get: operations["queue_api_v1_staff_billing_help_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff/billing/help/{item}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Respond */
+        put: operations["respond_api_v1_staff_billing_help__item__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff/billing/help/{item}/refund": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Authorize */
+        post: operations["authorize_api_v1_staff_billing_help__item__refund_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff/billing/issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Issues */
+        get: operations["issues_api_v1_staff_billing_issues_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff/billing/issues/{item}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve */
+        post: operations["resolve_api_v1_staff_billing_issues__item__resolve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff/billing/reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Scan */
+        post: operations["scan_api_v1_staff_billing_reconcile_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1502,6 +1725,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/webhook/telegram": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Webhook */
+        post: operations["webhook_api_v1_webhook_telegram_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -1655,6 +1895,15 @@ export interface components {
             /** Target */
             target: string;
         };
+        /** Authorize */
+        Authorize: {
+            /** Amount */
+            amount: number;
+            /** Approved */
+            approved: boolean;
+            /** Reason */
+            reason: string;
+        };
         /** Blocked */
         Blocked: {
             /**
@@ -1685,6 +1934,20 @@ export interface components {
             /** Ru */
             ru: string;
             species: components["schemas"]["Species"];
+        };
+        /** Buy */
+        Buy: {
+            /** Accepted */
+            accepted: boolean;
+            /** Amount */
+            amount: number;
+            /**
+             * Key
+             * Format: uuid
+             */
+            key: string;
+            /** Terms */
+            terms: string;
         };
         /** Candidate */
         Candidate: {
@@ -1750,6 +2013,13 @@ export interface components {
         };
         /** @enum {string} */
         Channel: "app" | "onsite";
+        /** Chat */
+        Chat: {
+            /** Id */
+            id: number;
+            /** Type */
+            type: string;
+        };
         CheckName: string;
         /** City */
         City: {
@@ -1952,6 +2222,27 @@ export interface components {
              */
             key: string;
         };
+        /** FilterInput */
+        FilterInput: {
+            /** Breed */
+            breed?: string | null;
+            goal: components["schemas"]["Goal"];
+            /**
+             * Key
+             * Format: uuid
+             */
+            key: string;
+            /** Local */
+            local: boolean;
+            /** Name */
+            name: string;
+            /**
+             * Pet Id
+             * Format: uuid
+             */
+            pet_id: string;
+            size?: components["schemas"]["Size"] | null;
+        };
         /** Flag */
         Flag: {
             /**
@@ -2033,6 +2324,111 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** Help */
+        Help: {
+            /** Body */
+            body: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Invoice Id */
+            invoice_id: string | null;
+            /** Reply */
+            reply: string | null;
+            status: components["schemas"]["HelpStatus"];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** HelpInput */
+        HelpInput: {
+            /** Body */
+            body: string;
+            /** Invoice Id */
+            invoice_id?: string | null;
+            /**
+             * Key
+             * Format: uuid
+             */
+            key: string;
+        };
+        /** @enum {string} */
+        HelpStatus: "open" | "prepared" | "uncertain" | "refunded" | "resolved";
+        /** Invoice */
+        Invoice: {
+            /** Amount */
+            amount: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Currency
+             * @constant
+             */
+            currency: "XTR";
+            /** Days */
+            days: number;
+            /**
+             * Expires
+             * Format: date-time
+             */
+            expires: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Link */
+            link: string | null;
+            /** Paid At */
+            paid_at: string | null;
+            /** Paused */
+            paused: boolean;
+            /**
+             * Sku
+             * @constant
+             */
+            sku: "plus_30d";
+            status: components["schemas"]["InvoiceState"];
+            /** Terms */
+            terms: string;
+            /** Valid Until */
+            valid_until: string | null;
+        };
+        /** @enum {string} */
+        InvoiceState: "open" | "prechecked" | "uncertain" | "paid" | "refunded" | "cancelled" | "expired";
+        /** Issue */
+        Issue: {
+            /** Amount */
+            amount: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Invoice Id */
+            invoice_id: string | null;
+            /** Kind */
+            kind: string;
+            /** Reason */
+            reason: string;
         };
         /** @enum {string} */
         Kind: "pet" | "post" | "story" | "group" | "comment" | "walk" | "lost" | "service" | "place" | "product" | "shelter" | "review" | "hazard";
@@ -2362,6 +2758,17 @@ export interface components {
             /** Code */
             code: string;
         };
+        /** PaymentMessage */
+        PaymentMessage: {
+            chat: components["schemas"]["Chat"];
+            /** Date */
+            date: number;
+            from?: components["schemas"]["Sender"] | null;
+            refunded_payment?: components["schemas"]["Settlement"] | null;
+            successful_payment?: components["schemas"]["Settlement"] | null;
+            /** Text */
+            text?: string | null;
+        };
         /** PlaceInput */
         PlaceInput: {
             /** Body */
@@ -2380,6 +2787,31 @@ export interface components {
             kind: "place" | "hazard";
             /** Title */
             title: string;
+        };
+        /** Plan */
+        Plan: {
+            /** Active */
+            active: boolean;
+            /** Available */
+            available: boolean;
+            current: components["schemas"]["Invoice"] | null;
+            /** Linked */
+            linked: boolean;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "off" | "simulated" | "telegram";
+            /** Paused */
+            paused: boolean;
+            /** Price */
+            price: number;
+            /** Recent */
+            recent: components["schemas"]["Invoice"][];
+            /** Sandbox */
+            sandbox: boolean;
+            /** Terms */
+            terms: string;
         };
         /** Policy */
         Policy: {
@@ -2488,6 +2920,18 @@ export interface components {
             /** Revision */
             revision: number;
         };
+        /** PreCheck */
+        PreCheck: {
+            /** Currency */
+            currency: string;
+            from: components["schemas"]["Sender"];
+            /** Id */
+            id: string;
+            /** Invoice Payload */
+            invoice_payload: string;
+            /** Total Amount */
+            total_amount: number;
+        };
         /** Preferences */
         Preferences: {
             locale: components["schemas"]["Locale"];
@@ -2548,6 +2992,24 @@ export interface components {
             /** Match Id */
             match_id: string | null;
         };
+        /** ReconcileInput */
+        ReconcileInput: {
+            /** Offset */
+            offset: number;
+            /** Reason */
+            reason: string;
+        };
+        /** ReconcileResult */
+        ReconcileResult: {
+            /** Examined */
+            examined: number;
+            /** Fetched */
+            fetched: number;
+            /** Next Offset */
+            next_offset: number;
+            /** Recorded */
+            recorded: number;
+        };
         /** Reference */
         Reference: {
             /** Breeding */
@@ -2571,6 +3033,10 @@ export interface components {
             /** Telegram */
             telegram: boolean;
         };
+        /** RefundResult */
+        RefundResult: {
+            status: components["schemas"]["HelpStatus"];
+        };
         /** Registration */
         Registration: {
             /** Adult */
@@ -2584,6 +3050,15 @@ export interface components {
             policy: string;
             /** Terms */
             terms: boolean;
+        };
+        /** Reply */
+        Reply: {
+            /** Message */
+            message: string;
+            /** Prepare */
+            prepare: boolean;
+            /** Reason */
+            reason: string;
         };
         /** RequestInput */
         RequestInput: {
@@ -2609,6 +3084,13 @@ export interface components {
              * @enum {string}
              */
             outcome: "dismiss" | "hide" | "suspend";
+        };
+        /** ResolutionInput */
+        ResolutionInput: {
+            /** Reason */
+            reason: string;
+            /** Reference */
+            reference: string;
         };
         /** Review */
         Review: {
@@ -2677,11 +3159,60 @@ export interface components {
             /** Version */
             version: string;
         };
+        /** Saved */
+        Saved: {
+            /** Breed */
+            breed?: string | null;
+            goal: components["schemas"]["Goal"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Local */
+            local: boolean;
+            /** Name */
+            name: string;
+            /**
+             * Pet Id
+             * Format: uuid
+             */
+            pet_id: string;
+            size?: components["schemas"]["Size"] | null;
+        };
+        /** Sender */
+        Sender: {
+            /** Id */
+            id: number;
+        };
         /** Session */
         Session: {
             /** Csrf */
             csrf: string;
             user: components["schemas"]["Member"] | null;
+        };
+        /** Settlement */
+        Settlement: {
+            /** Currency */
+            currency: string;
+            /** Invoice Payload */
+            invoice_payload: string;
+            /**
+             * Is First Recurring
+             * @default false
+             */
+            is_first_recurring: boolean;
+            /**
+             * Is Recurring
+             * @default false
+             */
+            is_recurring: boolean;
+            /** Subscription Expiration Date */
+            subscription_expiration_date?: number | null;
+            /** Telegram Payment Charge Id */
+            telegram_payment_charge_id: string;
+            /** Total Amount */
+            total_amount: number;
         };
         /** @enum {string} */
         Sex: "male" | "female" | "unknown";
@@ -2721,6 +3252,44 @@ export interface components {
         Size: "small" | "medium" | "large";
         /** @enum {string} */
         Species: "dog" | "cat";
+        /** StaffCase */
+        StaffCase: {
+            /** Amount */
+            amount: number | null;
+            /** Body */
+            body: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Invoice Id */
+            invoice_id: string | null;
+            /** Paid */
+            paid: boolean;
+            /** Refunded */
+            refunded: boolean;
+            /** Reply */
+            reply: string | null;
+            status: components["schemas"]["HelpStatus"];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** StarUpdate */
+        StarUpdate: {
+            message?: components["schemas"]["PaymentMessage"] | null;
+            pre_checkout_query?: components["schemas"]["PreCheck"] | null;
+            /** Update Id */
+            update_id: number;
+        };
         /** @enum {string} */
         State: "private" | "pending" | "published" | "rejected" | "closed";
         /** TelegramLogin */
@@ -3006,6 +3575,178 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Challenge"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    plan_api_v1_billing_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Plan"];
+                };
+            };
+        };
+    };
+    my_cases_api_v1_billing_help_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Help"][];
+                };
+            };
+        };
+    };
+    contact_api_v1_billing_help_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HelpInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Created"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    invoice_api_v1_billing_invoices_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Buy"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invoice"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pause_api_v1_billing_invoices__item__access_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Toggle"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_api_v1_billing_invoices__item__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
                 };
             };
             /** @description Validation Error */
@@ -5114,6 +5855,90 @@ export interface operations {
             };
         };
     };
+    saved_api_v1_plus_filters_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"][];
+                };
+            };
+        };
+    };
+    save_filter_api_v1_plus_filters_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FilterInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Created"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discard_api_v1_plus_filters__item__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     create_post_api_v1_posts_post: {
         parameters: {
             query?: never;
@@ -5728,6 +6553,184 @@ export interface operations {
             };
         };
     };
+    queue_api_v1_staff_billing_help_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffCase"][];
+                };
+            };
+        };
+    };
+    respond_api_v1_staff_billing_help__item__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reply"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    authorize_api_v1_staff_billing_help__item__refund_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Authorize"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefundResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    issues_api_v1_staff_billing_issues_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Issue"][];
+                };
+            };
+        };
+    };
+    resolve_api_v1_staff_billing_issues__item__resolve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolutionInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    scan_api_v1_staff_billing_reconcile_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReconcileInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReconcileResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     checks_api_v1_staff_directory_get: {
         parameters: {
             query?: {
@@ -6223,6 +7226,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LocalCard"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    webhook_api_v1_webhook_telegram_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StarUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
                 };
             };
             /** @description Validation Error */
